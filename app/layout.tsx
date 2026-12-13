@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { BuildInfo } from "./BuildInfo";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <BuildInfo />
+      </body>
     </html>
   );
 }

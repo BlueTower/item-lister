@@ -617,6 +617,14 @@ textarea {
   margin-top: 3rem;
 }
 
+.build-info {
+  text-align: center;
+  color: var(--color-ink-faint);
+  font-size: 0.72rem;
+  margin: 0;
+  padding: 0.5rem 1rem 1.25rem;
+}
+
 .section-label {
   font-size: 0.78rem;
   font-weight: 600;

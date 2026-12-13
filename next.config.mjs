@@ -1,10 +1,36 @@
 import { fileURLToPath } from "node:url";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
+// Stamped into the bundle at build time, so it reflects the last deploy.
+function gitSha() {
+  if (process.env.VERCEL_GIT_COMMIT_SHA)
+    return process.env.VERCEL_GIT_COMMIT_SHA.slice(0, 7);
+  try {
+    return execSync("git rev-parse --short HEAD", {
+      cwd: projectRoot,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}
+const appVersion = JSON.parse(
+  readFileSync(join(projectRoot, "package.json"), "utf8"),
+).version;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: appVersion,
+    NEXT_PUBLIC_BUILD_SHA: gitSha(),
+    NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+  },
   // Pin the workspace root to this project (a stray lockfile elsewhere on the
   // machine would otherwise confuse Next's root detection).
   outputFileTracingRoot: projectRoot,
