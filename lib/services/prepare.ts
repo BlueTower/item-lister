@@ -95,7 +95,9 @@ export async function prepareListing(body: any, sealedConnection?: string) {
               label:
                 id === 2990
                   ? "Pre-owned Excellent (2990)"
-                  : `${CONDITION_ID_ENUM[id].replace(/_/g, " ")} (${id})`,
+                  : id === 3000
+                    ? "Used (3000)"
+                    : `${CONDITION_ID_ENUM[id].replace(/_/g, " ")} (${id})`,
             }));
           if (ids.has(2990) || ids.has(3010)) {
             const c = conditions.find(
