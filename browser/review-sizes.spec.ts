@@ -28,7 +28,7 @@ async function seedShoes(page: Page) {
       },
     }),
   );
-  await page.goto("/");
+  await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
   await page.evaluate(
     async ({ photo, sizes }) => {

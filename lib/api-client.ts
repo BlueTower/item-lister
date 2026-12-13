@@ -37,6 +37,11 @@ function saveCode(code: string): void {
   }
 }
 
+/** The access code remembered on this device, if any. Never prompts. */
+export function currentAccessCode(): string | null {
+  return storedCode();
+}
+
 export function clearAccessCode(): void {
   try {
     window.localStorage.removeItem(STORAGE_KEY);

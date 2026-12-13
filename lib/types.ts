@@ -39,6 +39,9 @@ export interface AnalyzeRequestBody {
   routerModel?: string;
   // Thinking effort for the listing step on Claude 5.x models ("low" | "medium").
   analysisEffort?: string;
+  // Free-text notes the seller typed for this item (condition, testing,
+  // what's included). First-hand evidence alongside the photos.
+  notes?: string;
 }
 
 export interface AnalyzeResponse {
@@ -68,7 +71,38 @@ export interface Photo {
 
 export type ItemStatus = "idle" | "writing" | "done" | "error";
 
-export type PostStatus = "idle" | "posting" | "posted" | "error";
+// "drafted" = the inventory item and an UNPUBLISHED offer exist in the seller's
+// eBay account; nothing is live until the seller publishes it.
+export type PostStatus = "idle" | "posting" | "drafted" | "posted" | "error";
+
+// Sold-price research from a Claude web search (see lib/services/sold-research.ts).
+export interface SoldSource {
+  title: string;
+  price: number;
+  kind: "sold" | "asking";
+  date?: string;
+  condition?: string;
+  // Only kept when the URL was actually returned by the web search.
+  url?: string;
+}
+export interface SoldResearch {
+  ok: boolean;
+  checkedAt: string;
+  identified?: string;
+  summary?: string;
+  confidence: number;
+  soldCount: number;
+  askingCount: number;
+  low?: number;
+  high?: number;
+  median?: number;
+  // Suggested list price from the research (before any storewide markup).
+  recommended?: number;
+  // recommended with PRICE_MARKUP_PERCENT applied; absent when no markup.
+  listPrice?: number;
+  sources: SoldSource[];
+  error?: string;
+}
 
 // Market price check from active eBay comps (see lib/ebay/comps.ts). Advisory:
 // shown beside the AI's estimate so the seller prices with real data in view.
@@ -119,6 +153,14 @@ export interface ItemGroup {
   evidencePhotoIds?: string[];
   // Market price check (fetched right after the listing is written)
   comps?: CompsSummary;
+  // Quick-capture extras: the seller's typed notes, the sold-price research,
+  // and whether to stage an eBay draft automatically once the item is ready.
+  sellerNotes?: string;
+  soldResearch?: SoldResearch;
+  soldStatus?: "loading" | "ready" | "unavailable";
+  autoDraft?: boolean;
+  // Unpublished eBay offer created by "Save as eBay draft".
+  offerId?: string;
   // eBay posting state (Phase 2)
   postStatus?: PostStatus;
   listingId?: string;

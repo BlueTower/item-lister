@@ -28,7 +28,7 @@ export interface PhotoFact {
   name: string;
   value: string;
   photoIndices: number[];
-  basis: "label" | "visible_feature" | "estimate";
+  basis: "label" | "visible_feature" | "estimate" | "seller";
   quote: string;
   confidence?: number;
 }
@@ -56,9 +56,18 @@ function quoteSupports(quote: string, value: string): boolean {
   const core = v.replace(SIZE_FILLER, "");
   return /\d/.test(core) && q.replace(SIZE_FILLER, "").includes(core);
 }
+// A "seller" fact comes from the notes the seller typed for this item. It is
+// accepted only when notes were actually supplied and the quote is text from
+// those notes — the model can't mint a seller fact out of thin air.
+function sellerNoteSupports(quote: unknown, sellerNotes: string): boolean {
+  if (typeof quote !== "string") return false;
+  const q = normalize(quote).trim();
+  return q.length >= 2 && normalize(sellerNotes).includes(q);
+}
 export function acceptedPhotoFact(
   raw: unknown,
   count: number,
+  sellerNotes = "",
 ): raw is PhotoFact {
   if (!raw || typeof raw !== "object") return false;
   const s = raw as PhotoFact;
@@ -72,6 +81,10 @@ export function acceptedPhotoFact(
     !s.photoIndices.every((i) => Number.isInteger(i) && i > 0 && i <= count)
   )
     return false;
+  if (s.basis === "seller")
+    return (
+      Boolean(sellerNotes.trim()) && sellerNoteSupports(s.quote, sellerNotes)
+    );
   if (s.basis === "label") {
     if (typeof s.quote !== "string" || !s.quote.trim()) return false;
     // A size tag M does not establish Men, Regular fit or a manufacturing year.
@@ -92,7 +105,8 @@ export function acceptedPhotoFact(
     );
   return s.basis === "visible_feature" && visible.has(s.name.toLowerCase());
 }
-export const isEstimate = (f: PhotoFact) => f.basis !== "label";
+export const isEstimate = (f: PhotoFact) =>
+  f.basis !== "label" && f.basis !== "seller";
 export const PHOTO_FACT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -100,7 +114,10 @@ export const PHOTO_FACT_SCHEMA = {
     name: { type: "string" },
     value: { type: "string" },
     photoIndices: { type: "array", items: { type: "integer" } },
-    basis: { type: "string", enum: ["label", "visible_feature", "estimate"] },
+    basis: {
+      type: "string",
+      enum: ["label", "visible_feature", "estimate", "seller"],
+    },
     quote: { type: "string" },
     confidence: { type: "integer" },
   },

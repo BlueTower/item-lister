@@ -1,6 +1,7 @@
 "use client";
 
 import { DraftControls } from "./DraftControls";
+import { SoldResearchPanel } from "./SoldResearch";
 import { draftIssues } from "@/lib/client-review";
 import { useEffect, useMemo, useState } from "react";
 import { SIZE_REQUIRED_CATEGORIES } from "@/lib/categories";
@@ -65,6 +66,7 @@ interface ListingCardProps {
   onRenameSku: (groupId: string, sku: string) => void;
   onRetry: (groupId: string) => void;
   onPost: (groupId: string) => void;
+  onDraft: (groupId: string) => void;
 }
 
 export function ListingCard({
@@ -76,6 +78,7 @@ export function ListingCard({
   onRenameSku,
   onRetry,
   onPost,
+  onDraft,
 }: ListingCardProps) {
   const [open, setOpen] = useState(true);
   const listing = group.listing;
@@ -300,6 +303,17 @@ export function ListingCard({
             )}
           </div>
 
+          <SoldResearchPanel
+            group={group}
+            onGroupEdit={onGroupEdit}
+            onEdit={onEdit}
+          />
+          {group.sellerNotes && (
+            <p className="seller-notes">
+              <strong>Your notes:</strong> {group.sellerNotes}
+            </p>
+          )}
+
           {sizeMissing && (
             <p className="size-warning" role="alert">
               ⚠️ No size found on the tag. eBay now blocks apparel listings
@@ -365,24 +379,53 @@ export function ListingCard({
             </>
           ) : ebayConnected ? (
             <div className="post-row">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => onPost(group.id)}
-                disabled={
-                  group.postStatus === "posting" ||
-                  draftIssues(group).length > 0
-                }
-              >
-                {group.postStatus === "posting" ? (
-                  <>
-                    <span className="spinner" aria-hidden="true" /> Posting to
-                    eBay…
-                  </>
-                ) : (
-                  "🚀 Post this to eBay"
-                )}
-              </button>
+              {group.postStatus === "drafted" && (
+                <p className="post-result draft-saved">
+                  📝 Saved to your eBay account as a draft. It is not live.
+                  Edits you make here are sent to eBay when you save or publish
+                  again.
+                </p>
+              )}
+              {group.postStatus === "posting" ? (
+                <button type="button" className="btn btn-primary" disabled>
+                  <span className="spinner" aria-hidden="true" /> Saving to
+                  eBay…
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={
+                      group.postStatus === "drafted"
+                        ? "btn btn-ghost"
+                        : "btn btn-primary"
+                    }
+                    onClick={() => onDraft(group.id)}
+                    disabled={draftIssues(group).length > 0}
+                  >
+                    {group.postStatus === "drafted"
+                      ? "💾 Update eBay draft"
+                      : "💾 Save as eBay draft"}
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      group.postStatus === "drafted"
+                        ? "btn btn-primary"
+                        : "btn btn-ghost"
+                    }
+                    onClick={() => onPost(group.id)}
+                    disabled={draftIssues(group).length > 0}
+                  >
+                    🚀 Post this to eBay (goes live)
+                  </button>
+                </>
+              )}
+              {draftIssues(group).length > 0 && (
+                <p className="post-result warn">
+                  To fix first: {draftIssues(group).slice(0, 3).join(" ")}
+                </p>
+              )}
               {group.postStatus === "error" && group.postError && (
                 <p className="post-result err">⚠️ {group.postError}</p>
               )}

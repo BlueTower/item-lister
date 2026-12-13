@@ -6,7 +6,7 @@ export interface WorkspaceDraft {
   orphanIds: string[];
   binPrefix: string;
   skuStart: number;
-  step: "upload" | "review" | "listings";
+  step: "capture" | "upload" | "review" | "listings";
   updatedAt: number;
 }
 const DB = "listing-writer-drafts";

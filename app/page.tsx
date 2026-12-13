@@ -30,6 +30,15 @@ import { resizeImage } from "@/lib/resize";
 import { syncShoeSizeSpecifics } from "@/lib/ebay/shoe-size";
 import { buildSku } from "@/lib/sku";
 import { chunkImagesForUpload } from "@/lib/uploadBatches";
+import { MAX_ITEM_PHOTOS, trayPhotoIds } from "@/lib/capture";
+import { fetchSoldResearch } from "@/lib/sold-client";
+import { shouldAutoApply } from "@/lib/sold-pricing";
+import { loadAccountOptions } from "@/lib/account-options-client";
+import {
+  applyShippingDefaults,
+  rememberShipping,
+} from "@/lib/shipping-defaults";
+import { QuickCapture } from "./QuickCapture";
 import { EbayConnect } from "./EbayConnect";
 import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
@@ -44,7 +53,10 @@ import type {
   SortResponse,
 } from "@/lib/types";
 
-type Step = "upload" | "review" | "listings";
+// "capture" is the camera-first, one-item-at-a-time screen and the default.
+// "upload" → "review" is the original batch flow for a pile of mixed photos.
+type Step = "capture" | "upload" | "review" | "listings";
+type PostMode = "draft" | "publish";
 // Big batches are sorted in chunks of SORT_CHUNK photos per request — each
 // chunk's thumbnail payload stays under Vercel's 4.5 MB body limit — then
 // reviewed together; items crossing a chunk boundary may need manual merging.
@@ -94,7 +106,7 @@ async function readJson(
 export default function Home() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [binPrefix, setBinPrefix] = useState("");
-  const [step, setStep] = useState<Step>("upload");
+  const [step, setStep] = useState<Step>("capture");
   const [groups, setGroups] = useState<ItemGroup[]>([]);
   const [orphanIds, setOrphanIds] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -156,6 +168,13 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     let release: () => void = () => {};
+    // The app opens on the camera. Add ?screen=batch to the address (and
+    // bookmark that) to open on the batch upload flow and resume where a
+    // batch was left off, as the app did before quick capture existed.
+    const batchStart =
+      new URLSearchParams(window.location.search).get("screen") === "batch";
+    batchMode.current = batchStart;
+    if (batchStart) setStep("upload");
     const restore = async () => {
       try {
         const d = await loadDraft(true);
@@ -165,7 +184,7 @@ export default function Home() {
           setOrphanIds(d.orphanIds);
           setBinPrefix(d.binPrefix);
           setSkuStart(d.skuStart);
-          setStep(d.step);
+          if (batchStart) setStep(d.step === "capture" ? "upload" : d.step);
         }
       } catch (e) {
         if (active) {
@@ -249,6 +268,18 @@ export default function Home() {
     groupsRef.current = groups;
   }, [groups]);
 
+  const ebayConnectedRef = useRef(ebayConnected);
+  useEffect(() => {
+    ebayConnectedRef.current = ebayConnected;
+  }, [ebayConnected]);
+  // Always the newest postGroup, for work that finishes long after it started
+  // (auto-saving a draft once a captured item has been written and priced).
+  // True when the page was opened with ?screen=batch (the original batch flow).
+  const batchMode = useRef(false);
+  const postGroupRef = useRef<
+    (groupId: string, mode?: PostMode) => Promise<void>
+  >(async () => {});
+
   // Keep eBay connection status in sync (also after the connect bar updates).
   useEffect(() => {
     const check = () =>
@@ -268,7 +299,7 @@ export default function Home() {
 
   // ── Upload ──────────────────────────────────────────────
   const addFiles = useCallback(
-    async (fileList: FileList | null) => {
+    async (fileList: FileList | File[] | null) => {
       if (!fileList || fileList.length === 0 || importing.current) return;
       setError(null);
       const files = Array.from(fileList).filter((f) =>
@@ -307,6 +338,9 @@ export default function Home() {
     },
     [photos.length],
   );
+
+  const addFilesRef = useRef(addFiles);
+  addFilesRef.current = addFiles;
 
   const removePhoto = (id: string) =>
     setPhotos((prev) => prev.filter((p) => p.id !== id));
@@ -521,6 +555,32 @@ export default function Home() {
       },
     ]);
 
+  // After a captured item is written and priced: fill in the seller's usual
+  // policies and, if nothing needs attention, stage it on eBay as a draft.
+  // An item with open issues simply waits in the listings for review.
+  const autoStageDraft = async (groupId: string) => {
+    if (!ebayConnectedRef.current) return;
+    try {
+      const options = await loadAccountOptions();
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.id === groupId && g.status === "done" && !g.postStatus
+            ? { ...g, shipping: applyShippingDefaults(g.shipping ?? {}, options) }
+            : g,
+        ),
+      );
+    } catch {
+      return;
+    }
+    // Let the updates above land in groupsRef before reading them back.
+    await sleep(250);
+    const g = groupsRef.current.find((x) => x.id === groupId);
+    if (!g || g.status !== "done" || (g.postStatus && g.postStatus !== "idle"))
+      return;
+    if (draftIssues(g).length) return;
+    await postGroupRef.current(groupId, "draft");
+  };
+
   // ── Write listings ──────────────────────────────────────
   const writeGroup = useCallback(
     async (groupId: string) => {
@@ -544,6 +604,7 @@ export default function Home() {
           analysisModel: getAnalysisModel() ?? undefined,
           routerModel: getSortModel() ?? undefined,
           analysisEffort: getAnalysisEffort() ?? undefined,
+          notes: group.sellerNotes,
         });
         const data = (await readJson(res)) as AnalyzeResponse;
         if (!data.ok || !data.listing) {
@@ -607,7 +668,7 @@ export default function Home() {
         }
         // Market price check — advisory and best-effort, so it runs in the
         // background and silently stays hidden if it can't answer.
-        void (async () => {
+        const compsDone = (async () => {
           try {
             const res = await apiPost("/api/ebay/comps", {
               listing: researchListing,
@@ -642,6 +703,42 @@ export default function Home() {
               ),
             );
           }
+        })();
+        // Sold-price research (Claude web search) runs alongside. Its price
+        // replaces the photo-only guess when the match is solid and the seller
+        // hasn't edited the draft in the meantime. Captured items are then
+        // saved to eBay as a draft automatically.
+        void (async () => {
+          setGroups((prev) =>
+            prev.map((g) =>
+              g.id === groupId ? { ...g, soldStatus: "loading" as const } : g,
+            ),
+          );
+          const research = await fetchSoldResearch(
+            researchListing,
+            group.sellerNotes,
+          );
+          await compsDone.catch(() => {});
+          setGroups((prev) =>
+            prev.map((g) => {
+              if (g.id !== groupId) return g;
+              const base = {
+                ...g,
+                soldResearch: research,
+                soldStatus: research.ok
+                  ? ("ready" as const)
+                  : ("unavailable" as const),
+              };
+              const price = research.listPrice ?? research.recommended;
+              return g.listing === researchListing &&
+                g.listing &&
+                price &&
+                shouldAutoApply(research)
+                ? { ...base, listing: { ...g.listing, suggested_price: price } }
+                : base;
+            }),
+          );
+          if (group.autoDraft) await autoStageDraft(groupId);
         })();
       } catch (e) {
         setGroups((prev) =>
@@ -720,7 +817,7 @@ export default function Home() {
     );
 
   const postGroup = useCallback(
-    async (groupId: string) => {
+    async (groupId: string, mode: PostMode = "publish") => {
       const group = groupsRef.current.find((g) => g.id === groupId);
       if (
         !group ||
@@ -831,6 +928,8 @@ export default function Home() {
         let data: {
           success: boolean;
           listingId?: string;
+          offerId?: string;
+          draft?: boolean;
           error?: string;
           alreadyListed?: boolean;
           warnings?: string[];
@@ -844,6 +943,10 @@ export default function Home() {
             shipping: group.shipping,
             review: group.preparation,
             expectedPhotoCount: group.photoIds.length,
+            // "draft" stops at an unpublished offer in the eBay account.
+            draftOnly: mode === "draft",
+            // This item staged its own draft earlier: later edits may replace it.
+            allowDraftUpdate: Boolean(group.offerId),
           });
           // Wait out rate limits / transient platform errors instead of dying
           // mid-batch with "try again later".
@@ -868,14 +971,19 @@ export default function Home() {
         }
         if (!data?.success)
           throw new Error(data?.error || "eBay rejected the listing.");
+        // The policies that just worked become the defaults for the next item.
+        rememberShipping(group.shipping);
         const allWarnings = [...uploadWarnings, ...(data.warnings ?? [])];
+        const staged = Boolean(data.draft);
         setGroups((prev) =>
           prev.map((g) =>
             g.id === groupId
               ? {
                   ...g,
-                  postStatus: "posted",
-                  listingId: data!.listingId,
+                  postStatus: staged ? "drafted" : "posted",
+                  offerId: data!.offerId ?? g.offerId,
+                  listingId: staged ? g.listingId : data!.listingId,
+                  postError: undefined,
                   postWarnings: allWarnings.length ? allWarnings : undefined,
                 }
               : g,
@@ -895,6 +1003,22 @@ export default function Home() {
     },
     [photoMap, orphanIds, binPrefix, skuStart],
   );
+  postGroupRef.current = postGroup;
+
+  // Save every ready item to eBay as a draft (nothing goes live).
+  const draftAll = async (selected?: string[]) => {
+    const ready = groupsRef.current
+      .filter(
+        (g) =>
+          (!selected || selected.includes(g.id)) &&
+          g.status === "done" &&
+          g.postStatus !== "posted" &&
+          g.postStatus !== "drafted" &&
+          !draftIssues(g).length,
+      )
+      .map((g) => g.id);
+    await startQueue(ready, "post", (id) => postGroup(id, "draft"));
+  };
 
   const postAll = async (selected?: string[]) => {
     const ready = groupsRef.current
@@ -906,7 +1030,7 @@ export default function Home() {
           !draftIssues(g).length,
       )
       .map((g) => g.id);
-    await startQueue(ready, "post", postGroup);
+    await startQueue(ready, "post", (id) => postGroup(id, "publish"));
   };
 
   const hasWork = photos.length > 0 || groups.length > 0;
@@ -934,7 +1058,7 @@ export default function Home() {
       setOrphanIds([]);
       setBinPrefix("");
       setSkuStart(0);
-      setStep("upload");
+      setStep(batchMode.current ? "upload" : "capture");
       setQueue(null);
       setSortProgress(null);
       setError(null);
@@ -949,6 +1073,35 @@ export default function Home() {
     () => groups.filter((g) => g.photoIds.length > 0),
     [groups],
   );
+
+  // ── Quick capture ───────────────────────────────────────
+  // The tray is every photo not yet part of an item. Submitting turns the tray
+  // into one new item and starts writing it; the next shots begin a new tray.
+  const trayPhotos = useMemo(() => {
+    const ids = new Set(trayPhotoIds(photos, groups, orphanIds));
+    return photos.filter((p) => ids.has(p.id));
+  }, [photos, groups, orphanIds]);
+
+  const submitCapture = (notes: string) => {
+    const ids = trayPhotos.map((p) => p.id);
+    if (!ids.length || ids.length > MAX_ITEM_PHOTOS) return;
+    setError(null);
+    const id = newId();
+    const index = skuStart + groupsRef.current.length;
+    const group: ItemGroup = {
+      id,
+      sku: `${buildSku(binPrefix, index).slice(0, 37)}-${id.replace(/-/g, "").slice(0, 12)}`,
+      name: `Item ${groupsRef.current.length + 1}`,
+      photoIds: ids,
+      status: "idle",
+      sellerNotes: notes.trim() || undefined,
+      autoDraft: true,
+    };
+    // writeGroup reads groupsRef, so the new item must be visible there now.
+    groupsRef.current = [...groupsRef.current, group];
+    setGroups((prev) => [...prev, group]);
+    void writeGroup(id);
+  };
 
   if (!restored) return <main className="wrap">Restoring saved work…</main>;
   if (readOnly)
@@ -981,16 +1134,46 @@ export default function Home() {
         <div>
           <h1>Listing Writer</h1>
           <p>
-            Upload a pile of photos · auto-sort into items · write every
-            listing.
+            Photograph an item · add a note · get a priced eBay draft.
           </p>
         </div>
       </header>
 
       <EbayConnect />
 
+      {step === "capture" && (
+        <QuickCapture
+          tray={trayPhotos}
+          items={usableGroups}
+          importProgress={importProgress}
+          error={error}
+          ebayConnected={ebayConnected}
+          onAddFiles={(files) => addFilesRef.current(files)}
+          onRemovePhoto={removePhoto}
+          onSubmit={submitCapture}
+          onOpenListings={() => setStep("listings")}
+          onBatchMode={() => setStep("upload")}
+        />
+      )}
+
       {step === "upload" && (
         <>
+          <p className="capture-switch">
+            <button
+              type="button"
+              className="comps-use"
+              onClick={() => setStep("capture")}
+            >
+              ← Back to quick capture (one item at a time)
+            </button>
+          </p>
+          {groups.length > 0 && (
+            <p className="note" role="note">
+              You already have {groups.length} item
+              {groups.length === 1 ? "" : "s"} in progress. Sorting here regroups
+              every photo and replaces those items.
+            </p>
+          )}
           <section className="hero">
             <h2>
               Dump every photo. <em>We&rsquo;ll sort it out.</em>
@@ -1188,6 +1371,17 @@ export default function Home() {
       )}
 
       {step === "listings" && (
+        <p className="capture-switch">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setStep("capture")}
+          >
+            📷 Capture another item
+          </button>
+        </p>
+      )}
+      {step === "listings" && (
         <ListingsView
           groups={usableGroups}
           photoById={photoById}
@@ -1204,8 +1398,10 @@ export default function Home() {
           }}
           onRenameSku={renameSku}
           onRetry={writeGroup}
-          onPost={postGroup}
+          onPost={(id) => void postGroup(id, "publish")}
+          onDraft={(id) => void postGroup(id, "draft")}
           onPostAll={postAll}
+          onDraftAll={draftAll}
           onWriteAll={writeAll}
           onResume={() =>
             queue?.kind === "post"

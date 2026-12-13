@@ -10,6 +10,47 @@ own eBay developer keys, so you're in full control and there's no middleman.
 
 ---
 
+## This fork: quick capture
+
+This fork adds a camera-first flow for listing one item at a time from a phone.
+It is now the screen the app opens on.
+
+1. **Open the app and the camera is live.** Take a few photos of one item (the
+   first is the cover). "Use camera app" and "Add from gallery" are there if the
+   in-page camera isn't available.
+2. **Add a note** (optional): condition, tested or not, what's included. The
+   note is given to the AI as first-hand facts alongside the photos.
+3. **Submit.** The camera is ready for the next item right away. In the
+   background, for each submission the app:
+   - writes the listing from the photos and your note,
+   - **looks up recent sold prices** with Claude's web search and uses them for
+     the price (you can see the comparable sales on the listing card),
+   - **saves it to your eBay account as a draft**: the inventory item and an
+     unpublished offer. **Nothing goes live** until you press "Post this to
+     eBay" on the listing.
+
+Things to know:
+
+- **Where the draft lives.** eBay's API has no way to create a draft that shows
+  up under Seller Hub → Drafts. The draft exists in your eBay account, but you
+  review, edit and publish it from this app.
+- **When a draft is not saved automatically.** If something needs your
+  attention first (no price could be found, a required item specific is
+  missing, more than one shipping policy to choose from) the item waits under
+  "Review listings" with the fields to fix. The policies you use are remembered
+  on the device for the next item.
+- **Sold-price research is AI web search, not eBay's sold-items API** (which
+  needs special approval). Open a source link to confirm before relying on it.
+  When only asking prices turn up, the card says so. It needs web search
+  enabled for your Anthropic organization and adds a few cents per item.
+  `SOLD_RESEARCH_MODEL` changes the model (default `claude-sonnet-4-6`).
+- **Camera permission.** The in-page camera needs HTTPS (Vercel provides it)
+  and the browser's camera permission for your site.
+- **The original batch flow is unchanged.** Tap "Use batch upload instead", or
+  open the app at `/?screen=batch` to start there and resume a batch.
+
+---
+
 ## What it does
 
 - 📸 Upload a whole batch of photos at once
@@ -158,6 +199,7 @@ and redeploy with `vercel --prod`.
 | `PRICE_MARKUP_PERCENT` | optional | Storewide markup applied to every **auto-suggested** price (the AI estimate and the comps "use median" button) before you review it — for sellers who run a permanent store-level sale that discounts everything. `40` lists at 1.4×. The marked-up price is what you see on the card, and you can still edit it; manually typed prices are never touched. Note the math: +40% then a 40%-off sale nets 84% of the original — to land back on the suggested price after an X%-off sale, set `100·X/(100−X)` (≈`66.7` for 40% off). Unset = no markup. |
 | `EBAY_MARKETPLACE_ID` / `EBAY_CATEGORY_TREE_ID` / `EBAY_CURRENCY` | optional, experimental | Marketplace override, e.g. `EBAY_GB` / `3` / `GBP` for eBay UK — set all three together. Defaults: `EBAY_US` / `0` / `USD`. ⚠️ **The US site is the only tested marketplace.** Known gaps on other sites: photo uploads still use the US site ID, condition-tier and size-standardization handling were validated against eBay US, and the UI shows prices with a `$` symbol. After changing marketplace, regenerate the offline category map: `npx tsx scripts/refresh-category-map.ts`. |
 
+| `SOLD_RESEARCH_MODEL` | optional | Model for the sold-price web research after each listing is written. Default `claude-sonnet-4-6`. |
 | `CLOUD_BATCH_ENABLED`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | optional, advanced | Only for [background drafts](#optional-background-drafts). Leave unset to keep the feature off. |
 
 **Never commit real keys.** `.env.local` is gitignored; production keys live in

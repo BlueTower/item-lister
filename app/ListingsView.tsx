@@ -22,7 +22,9 @@ interface ListingsViewProps {
   onRenameSku: (groupId: string, sku: string) => void;
   onRetry: (groupId: string) => void;
   onPost: (groupId: string) => void;
+  onDraft: (groupId: string) => void;
   onPostAll: (ids?: string[]) => void;
+  onDraftAll: (ids?: string[]) => void;
   onWriteAll: () => void;
   onResume: () => void;
   queue:
@@ -49,7 +51,9 @@ export function ListingsView(props: ListingsViewProps) {
     onRenameSku,
     onRetry,
     onPost,
+    onDraft,
     onPostAll,
+    onDraftAll,
     onBack,
     queue,
   } = props;
@@ -109,6 +113,9 @@ export function ListingsView(props: ListingsViewProps) {
   const ready = groups.filter((g) => editable(g) && !issues(g).length);
   const done = groups.filter((g) => g.status === "done").length;
   const posted = groups.filter((g) => g.postStatus === "posted").length;
+  const drafted = groups.filter((g) => g.postStatus === "drafted").length;
+  // Ready items that are not yet saved to eBay as a draft.
+  const undrafted = ready.filter((g) => g.postStatus !== "drafted");
   const active =
     Boolean(queue?.running) || groups.some((g) => g.postStatus === "posting");
   const remaining = groups.filter(
@@ -154,6 +161,7 @@ export function ListingsView(props: ListingsViewProps) {
       onRenameSku={onRenameSku}
       onRetry={onRetry}
       onPost={onPost}
+      onDraft={onDraft}
     />
   );
   return (
@@ -162,7 +170,7 @@ export function ListingsView(props: ListingsViewProps) {
         <h3 id="listings-heading">Your listings</h3>
         <span className="badge">
           {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
-          {posted} posted
+          {drafted} saved as eBay drafts · {posted} posted
         </span>
       </div>
       <div className="batch-toolbar">
@@ -335,10 +343,25 @@ export function ListingsView(props: ListingsViewProps) {
       {bulkNotice && <p aria-live="polite">{bulkNotice}</p>}
       {ebayConnected && ready.length > 0 && (
         <div className="post-all-bar">
-          <span>Review your drafts, then publish the ready items.</span>
+          <span>
+            Review your drafts. Saving a draft puts it in your eBay account
+            without listing it; publishing makes it live.
+          </span>
+          {undrafted.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={active}
+              onClick={() => onDraftAll()}
+            >
+              💾 Save {undrafted.length} as eBay drafts
+            </button>
+          )}
           <button
             type="button"
-            className="btn btn-primary"
+            className={
+              undrafted.length > 0 ? "btn btn-ghost" : "btn btn-primary"
+            }
             disabled={active}
             onClick={() => onPostAll()}
           >
@@ -505,16 +528,18 @@ export function ListingsView(props: ListingsViewProps) {
                             ? "Posted to eBay"
                             : g.postStatus === "posting"
                               ? "Posting…"
-                              : g.status === "writing"
-                                ? "Writing…"
-                                : g.status === "idle"
-                                  ? "Waiting"
-                                  : g.status === "error" ||
-                                      g.postStatus === "error"
-                                    ? "Failed — retry"
-                                    : problems.length
-                                      ? `${problems.length} to fix`
-                                      : "Ready"}
+                              : g.postStatus === "drafted" && !problems.length
+                                ? "eBay draft saved"
+                                : g.status === "writing"
+                                  ? "Writing…"
+                                  : g.status === "idle"
+                                    ? "Waiting"
+                                    : g.status === "error" ||
+                                        g.postStatus === "error"
+                                      ? "Failed — retry"
+                                      : problems.length
+                                        ? `${problems.length} to fix`
+                                        : "Ready"}
                         </strong>
                         {g.error && <small>{g.error}</small>}
                         {g.postError && <small>{g.postError}</small>}

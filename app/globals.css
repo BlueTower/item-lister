@@ -1358,3 +1358,187 @@ textarea {
 .batch-table-scroll {
   scroll-padding-inline: 1rem;
 }
+
+/* ── Quick capture (camera-first, one item at a time) ───── */
+.capture {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.viewfinder {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 62vh;
+  background: oklch(20% 0.01 60);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewfinder video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.viewfinder.flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: oklch(100% 0 0 / 0.7);
+  pointer-events: none;
+}
+
+.viewfinder-msg {
+  margin: 0;
+  padding: 1.25rem;
+  color: oklch(92% 0.01 95);
+  text-align: center;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.shutter {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  border: 4px solid oklch(100% 0 0 / 0.9);
+  background: oklch(100% 0 0 / 0.35);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.shutter:active:not(:disabled) {
+  background: oklch(100% 0 0 / 0.8);
+}
+
+.shutter:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.shutter:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+.capture-alt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.capture-count {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--color-ink-soft);
+}
+
+.capture textarea {
+  min-height: 4.5rem;
+}
+
+.capture-submit {
+  width: 100%;
+  min-height: 3.25rem;
+  font-size: 1.05rem;
+}
+
+.capture-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.capture-recent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.capture-recent li {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9rem;
+}
+
+.capture-recent li span {
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.capture-switch {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-ink-soft);
+}
+
+/* ── Sold-price research on a listing card ──────────────── */
+.sold-research {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.85rem;
+  background: var(--color-surface-sunk);
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+}
+
+.sold-line,
+.sold-summary {
+  margin: 0;
+}
+
+.sold-summary {
+  color: var(--color-ink-soft);
+  font-size: 0.8rem;
+}
+
+.sold-sources {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.sold-kind {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.sold-kind.sold {
+  color: var(--color-accent-deep);
+}
+
+.sold-kind.asking {
+  color: var(--color-warn);
+}
+
+.seller-notes {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-ink-soft);
+}
+
+.post-result.draft-saved {
+  color: var(--color-accent-deep);
+}

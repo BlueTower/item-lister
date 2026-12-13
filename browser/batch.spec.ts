@@ -33,7 +33,7 @@ async function seed(page: Page, count: number, unfinished = false) {
       },
     });
   });
-  await page.goto("/");
+  await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
   await expect(page.getByRole("status")).toContainText("Saved on this device");
   await page.evaluate(

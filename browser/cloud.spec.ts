@@ -69,7 +69,7 @@ test("queued drafts can be retried after delivery failure and reload without upl
     uploads++;
     return r.fulfill({ status: 200, body: "{}" });
   });
-  await page.goto("/");
+  await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
   await page
     .locator("input[type=file]")
@@ -196,7 +196,7 @@ test("cloud drafts finish after closing the tab and preserve subsequent edits", 
   await context.route("**/mock-upload", (r) =>
     r.fulfill({ status: 200, body: "{}" }),
   );
-  await page.goto("/");
+  await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
   await page
     .locator("input[type=file]")
@@ -217,7 +217,7 @@ test("cloud drafts finish after closing the tab and preserve subsequent edits", 
   await page.close();
   finished = true;
   const reopened = await context.newPage();
-  await reopened.goto("/");
+  await reopened.goto("/?screen=batch");
   await expect(reopened.locator(".title-input")).toHaveValue("Cloud shirt");
   await reopened.locator(".title-input").fill("My reviewed shirt");
   await reopened.waitForTimeout(5500);
@@ -296,7 +296,7 @@ test("resumes an interrupted photo batch after reload without uploading confirme
       body: "{}",
     });
   });
-  await page.goto("/");
+  await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
   await page.locator("input[type=file]").setInputFiles(
     Array.from({ length: 21 }, (_, i) => ({

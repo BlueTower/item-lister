@@ -70,7 +70,7 @@ async function setup(page: Page) {
       },
     }),
   );
-  await page.goto("/");
+  await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
 }
 async function draft(page: Page) {
@@ -191,7 +191,7 @@ test("second tab cannot overwrite the active workspace", async ({
   await setup(page);
   await expect(page.getByText("Saved on this device")).toBeVisible();
   const other = await context.newPage();
-  await other.goto("/");
+  await other.goto("/?screen=batch");
   await expect(other.getByText(/already open in another tab/)).toBeVisible();
   await other.close();
 });

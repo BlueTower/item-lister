@@ -979,6 +979,12 @@ export interface PublishInput {
   // eBay-hosted photo URLs from /api/ebay/upload-photos. The preferred flow:
   // photos ship in small batches beforehand, so the publish body stays tiny.
   imageUrls?: string[];
+  // Stop after the inventory item and the UNPUBLISHED offer exist: the item is
+  // staged in the seller's eBay account but nothing goes live.
+  draftOnly?: boolean;
+  // This SKU holds a draft this same item staged earlier, so its inventory
+  // item may be rewritten with the seller's later edits.
+  allowDraftUpdate?: boolean;
 }
 
 // Only accept photo URLs that eBay Picture Services itself minted — anything
@@ -1005,6 +1011,8 @@ export interface PublishResult {
   sku: string;
   listingId?: string;
   offerId?: string;
+  // True when the request stopped at an unpublished offer (draftOnly).
+  draft?: boolean;
   error?: string;
   // The SKU already has a LIVE eBay listing — a duplicate bin batch, not a
   // transient failure. The client uses this to avoid clobbering the earlier item.
@@ -1233,11 +1241,13 @@ export async function publishListing(
     throw new Error("Could not verify the inventory SKU before writing.");
   if (prior.ok) {
     const p = prior.json;
-    // A retry may reuse exactly this item; a conflicting SKU must never be overwritten.
+    // A retry may reuse exactly this item; a conflicting SKU must never be
+    // overwritten. A draft this item staged itself is the one exception.
     if (
-      p?.product?.title !== inventoryItem.product.title ||
+      !input.allowDraftUpdate &&
+      (p?.product?.title !== inventoryItem.product.title ||
       p?.product?.description !== inventoryItem.product.description ||
-      JSON.stringify(p?.product?.imageUrls) !== JSON.stringify(photoUrls)
+        JSON.stringify(p?.product?.imageUrls) !== JSON.stringify(photoUrls))
     )
       throw new Error(
         "This SKU already contains a different draft. Choose a unique SKU before posting this item.",
@@ -1303,6 +1313,8 @@ export async function publishListing(
     throw new Error(
       "eBay did not return an offer ID. Retry to reconcile the saved draft.",
     );
+  if (input.draftOnly)
+    return { success: true, sku, offerId: String(offerId), draft: true };
   let published: EbayResp;
   try {
     published = await ebayRequest(
