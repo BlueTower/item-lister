@@ -472,6 +472,12 @@ export function QuickCapture({
           id="capture-notes"
           rows={3}
           maxLength={1500}
+          // Chrome on Android pops a spelling menu when a red-underlined word
+          // is tapped, and while it is open the keyboard's backspace deletes
+          // nothing and the keyboard closes. Claude tidies the wording anyway,
+          // and Gboard still offers its own suggestions above the keys.
+          spellCheck={false}
+          autoCapitalize="sentences"
           value={notes}
           placeholder="e.g. Works, tested. Small crack top corner. Includes charger and battery."
           onChange={(e) => setNotes(e.target.value)}

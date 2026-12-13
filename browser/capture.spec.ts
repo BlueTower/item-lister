@@ -431,3 +431,38 @@ test("rapid quick-capture submissions are bounded to 2 concurrent pipelines and 
   expect(maxActiveSold).toBeLessThanOrEqual(2);
   expect(maxActivePipelines).toBeLessThanOrEqual(2);
 });
+
+test("the notes box keeps focus and deletes with Backspace, with no spelling popup", async ({
+  page,
+}) => {
+  await setup(page, true);
+  await page.goto("/");
+  await expect(page.getByText("Restoring saved work…")).toBeHidden();
+  const notes = page.getByLabel(/Notes/);
+
+  // No browser spell-check underline, so tapping a word can't open Chrome's
+  // spelling menu, which swallows backspace on Android.
+  await expect(notes).toHaveAttribute("spellcheck", "false");
+
+  await notes.click();
+  await page.keyboard.type("Used, may not worj");
+  await page.keyboard.press("Backspace");
+  await expect(notes).toHaveValue("Used, may not wor");
+  await expect(notes).toBeFocused();
+  await page.keyboard.type("k");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Backspace");
+  await expect(notes).toHaveValue("Used, may not");
+  await expect(notes).toBeFocused();
+
+  // The same delete as Android keyboards send it: a beforeinput/input pair
+  // with no real Backspace keydown. Nothing on the page may cancel it.
+  const cancelled = await notes.evaluate((el: HTMLTextAreaElement) => {
+    const ev = new InputEvent("beforeinput", {
+      inputType: "deleteContentBackward",
+      bubbles: true,
+      cancelable: true,
+    });
+    return !el.dispatchEvent(ev);
+  });
+  expect(cancelled).toBe(false);
+});
