@@ -40,7 +40,22 @@ const MAX_ASPECTS_TO_FILL = 40;
 const MAX_ALLOWED_VALUES_SHOWN = 40;
 // Vision costs scale with image count; 8 photos cover tags + details for
 // nearly every item while keeping the call cheap (~1–3¢).
-const MAX_FILL_IMAGES = 24;
+const MAX_FILL_IMAGES = 8;
+
+const ASPECT_FILL_SYSTEM_PROMPT = `You are completing eBay item specifics for a draft awaiting seller review.
+When photos are supplied, inspect every photo — tags, labels, stamps, close-ups — for evidence.
+
+Rules:
+- Fill every aspect you can determine or reasonably estimate from the photos and item data. Educated guesses are welcome: judge materials, construction, style, width, closure, theme, etc. from what the item looks like, the brand, and the model.
+- Give each fact a confidence from 0 to 100 that the value is correct. Omit any aspect below ${MIN_ESTIMATE_CONFIDENCE}; it is better blank than wrong.
+- Use ONLY the supplied eBay aspect names as keys, spelled exactly as given.
+- For "must be EXACTLY one of" aspects, copy the value verbatim from the list.
+- For "multiple values allowed" aspects you may return a JSON array of values.
+- Never answer with placeholder text like "See photos", "Unknown", or "N/A" — omit the aspect instead.
+- Values must be short (under 65 characters each).
+
+Label-only (never estimate): UPC/EAN/ISBN/MPN, year of manufacture, country/region of manufacture, vintage, handmade, personalization and any tape measurement. Sizes come from a readable size label; a size estimated from appearance is below ${MIN_ESTIMATE_CONFIDENCE}. A legal eBay value is not evidence by itself. Copyright dates are not manufacture dates.
+Return {"facts":[{"name":"Material","value":"Cashmere","basis":"label","quote":"100% CASHMERE","photoIndices":[2],"confidence":98},{"name":"Upper Material","value":"Leather","basis":"estimate","quote":"","photoIndices":[1],"confidence":80}]}. basis: label for text read off a tag or label (quote it exactly); visible_feature for something plainly visible; estimate for an educated guess. Use an empty quote for visible_feature and estimate. Photo indices are 1-based. Return {"facts":[]} if nothing reaches ${MIN_ESTIMATE_CONFIDENCE}.`;
 
 const USAGE_RANK = { REQUIRED: 0, RECOMMENDED: 1, OPTIONAL: 2 } as const;
 
@@ -138,26 +153,17 @@ export async function fillRecommendedAspects(
     Boolean(b),
   );
 
-  const prompt = `You are completing eBay item specifics for a draft awaiting seller review.
-${imageBlocks.length ? "The photos above show the actual item. Inspect every photo again — tags, labels, stamps, close-ups — for evidence." : ""}
-ITEM DATA (from earlier photo analysis):
-${JSON.stringify(itemData, null, 1)}
-
-EBAY WANTS VALUES FOR THESE ASPECTS (exact aspect names for this category):
-${unfilled.map(aspectPromptLine).join("\n")}
-
-Rules:
-- Fill every aspect you can determine or reasonably estimate from the photos and item data. Educated guesses are welcome: judge materials, construction, style, width, closure, theme, etc. from what the item looks like, the brand, and the model.
-- Give each fact a confidence from 0 to 100 that the value is correct. Omit any aspect below ${MIN_ESTIMATE_CONFIDENCE}; it is better blank than wrong.
-${alwaysEstimatePromptLine(unfilled.map((a) => a.name))}
-- Use ONLY the supplied eBay aspect names as keys, spelled exactly as given.
-- For "must be EXACTLY one of" aspects, copy the value verbatim from the list.
-- For "multiple values allowed" aspects you may return a JSON array of values.
-- Never answer with placeholder text like "See photos", "Unknown", or "N/A" — omit the aspect instead.
-- Values must be short (under 65 characters each).
-
-Label-only (never estimate): UPC/EAN/ISBN/MPN, year of manufacture, country/region of manufacture, vintage, handmade, personalization and any tape measurement. Sizes come from a readable size label; a size estimated from appearance is below ${MIN_ESTIMATE_CONFIDENCE}. A legal eBay value is not evidence by itself. Copyright dates are not manufacture dates.
-Return {"facts":[{"name":"Material","value":"Cashmere","basis":"label","quote":"100% CASHMERE","photoIndices":[2],"confidence":98},{"name":"Upper Material","value":"Leather","basis":"estimate","quote":"","photoIndices":[1],"confidence":80}]}. basis: label for text read off a tag or label (quote it exactly); visible_feature for something plainly visible; estimate for an educated guess. Use an empty quote for visible_feature and estimate. Photo indices are 1-based. Return {"facts":[]} if nothing reaches ${MIN_ESTIMATE_CONFIDENCE}`;
+  const alwaysLine = alwaysEstimatePromptLine(unfilled.map((a) => a.name));
+  const prompt = [
+    imageBlocks.length
+      ? "The photos above show the actual item. Inspect every photo again — tags, labels, stamps, close-ups — for evidence."
+      : "",
+    `ITEM DATA (from earlier photo analysis):\n${JSON.stringify(itemData, null, 1)}`,
+    `EBAY WANTS VALUES FOR THESE ASPECTS (exact aspect names for this category):\n${unfilled.map(aspectPromptLine).join("\n")}`,
+    alwaysLine,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 
   try {
     const client = getClient();
@@ -167,6 +173,13 @@ Return {"facts":[{"name":"Material","value":"Cashmere","basis":"label","quote":"
       {
         model: FILL_MODEL,
         max_tokens: 2200,
+        system: [
+          {
+            type: "text",
+            text: ASPECT_FILL_SYSTEM_PROMPT,
+            cache_control: { type: "ephemeral" },
+          },
+        ],
         output_config: {
           format: {
             type: "json_schema",

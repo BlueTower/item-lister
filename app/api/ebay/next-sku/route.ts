@@ -14,6 +14,57 @@ export const maxDuration = 30;
 
 const PAGE_SIZE = 200;
 const MAX_PAGES = 10; // up to 2000 inventory items scanned
+const PAGE_CONCURRENCY = 4;
+
+interface InventoryPage {
+  total?: number;
+  items: { sku?: string }[];
+}
+
+async function fetchInventoryPage(
+  accessToken: string,
+  page: number,
+): Promise<InventoryPage> {
+  const resp = await boundedFetch(
+    `${EBAY_INV_BASE}/inventory_item?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "application/json",
+        "Accept-Language": "en-US",
+      },
+    },
+  );
+  if (!resp.ok) throw new Error("Inventory scan failed. Please retry.");
+  const data = (await resp.json().catch(() => null)) as {
+    total?: unknown;
+    inventoryItems?: { sku?: string }[];
+  } | null;
+  return {
+    total:
+      typeof data?.total === "number" && Number.isFinite(data.total)
+        ? data.total
+        : undefined,
+    items: Array.isArray(data?.inventoryItems) ? data.inventoryItems : [],
+  };
+}
+
+async function fetchPagesConcurrently(
+  accessToken: string,
+  pages: number[],
+): Promise<InventoryPage[]> {
+  const results: InventoryPage[] = new Array(pages.length);
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(PAGE_CONCURRENCY, pages.length) }, async () => {
+      while (cursor < pages.length) {
+        const i = cursor++;
+        results[i] = await fetchInventoryPage(accessToken, pages[i]);
+      }
+    }),
+  );
+  return results;
+}
 
 async function handle(req: NextRequest) {
   const denied = guardApiRequest(req);
@@ -48,26 +99,45 @@ async function handle(req: NextRequest) {
 
   try {
     const skus: string[] = [];
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const resp = await boundedFetch(
-        `${EBAY_INV_BASE}/inventory_item?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            Accept: "application/json",
-            "Accept-Language": "en-US",
-          },
-        },
-      );
-      if (!resp.ok) throw new Error("Inventory scan failed. Please retry.");
-      const data = await resp.json().catch(() => null);
-      const items: { sku?: string }[] = data?.inventoryItems ?? [];
-      for (const it of items) if (it.sku) skus.push(it.sku);
-      if (items.length < PAGE_SIZE) break;
-      if (page === MAX_PAGES - 1)
-        throw new Error(
-          "Inventory exceeds the scan limit. Use unique generated SKUs.",
+    const first = await fetchInventoryPage(accessToken, 0);
+    for (const it of first.items) if (it.sku) skus.push(it.sku);
+
+    if (first.items.length >= PAGE_SIZE) {
+      if (first.total !== undefined && first.total >= first.items.length) {
+        if (first.total > MAX_PAGES * PAGE_SIZE) {
+          throw new Error(
+            "Inventory exceeds the scan limit. Use unique generated SKUs.",
+          );
+        }
+        const totalPages = Math.min(
+          MAX_PAGES,
+          Math.ceil(first.total / PAGE_SIZE),
         );
+        if (totalPages > 1) {
+          const rest = await fetchPagesConcurrently(
+            accessToken,
+            Array.from({ length: totalPages - 1 }, (_, i) => i + 1),
+          );
+          for (const p of rest) {
+            if (p.total !== undefined && p.total > MAX_PAGES * PAGE_SIZE) {
+              throw new Error(
+                "Inventory exceeds the scan limit. Use unique generated SKUs.",
+              );
+            }
+            for (const it of p.items) if (it.sku) skus.push(it.sku);
+          }
+        }
+      } else {
+        for (let page = 1; page < MAX_PAGES; page++) {
+          const next = await fetchInventoryPage(accessToken, page);
+          for (const it of next.items) if (it.sku) skus.push(it.sku);
+          if (next.items.length < PAGE_SIZE) break;
+          if (page === MAX_PAGES - 1)
+            throw new Error(
+              "Inventory exceeds the scan limit. Use unique generated SKUs.",
+            );
+        }
+      }
     }
     return NextResponse.json({
       ok: true,

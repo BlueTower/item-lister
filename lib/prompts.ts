@@ -99,8 +99,62 @@ Preserve collaboration, product-line, character and fiber information in the tit
 suggested_price is an unverified estimate from general knowledge, not current sold data. Use 0 when the exact item cannot be identified confidently. No invented comparable URLs, sales or claims of current market research.
 Return structured JSON. Specifics are an array of {name,value,photoIndices,basis,quote,confidence}. basis is label for directly readable label text (quote that text verbatim), visible_feature for plainly visible construction, or estimate for an educated guess from appearance, brand and model (quote empty for both). confidence is 0-100 that the value is correct; include a specific only at 60 or above, except for footwear always include your best guess for Upper Material (with your true confidence). Fill as many category-relevant specifics as reach 60 (materials, style, closure, width, theme, features, etc.). Identifiers (MPN, UPC, EAN, ISBN), year or country of manufacture, vintage, handmade and measurements must come from a readable label, never an estimate. photoIndices are 1-based source photo numbers of the photos supporting the value. Do not include empty or irrelevant specifics. Use at most 40 specifics, 5 key features and 10 search phrases. Keep values short. Multiple values may be separated by ' | '.`;
 
+const UNIFIED_PROFILE_ADDON =
+  "\n\nCATEGORY-SPECIFIC PROFILES — identify which single profile below best fits this item and apply ONLY that profile's rules:" +
+  Object.values(PROFILE_PROMPT_ADDONS).join("");
+
+const CLOTHING_CATEGORIES = new Set([
+  "handbag",
+  "wallet",
+  "jewelry",
+  "scarf",
+  "belt",
+  "sunglasses",
+  "hat",
+  "accessory",
+]);
+
+const MEDIA_CATEGORIES = new Set([
+  "book",
+  "video_game",
+  "media",
+  "vinyl_record",
+  "cd",
+  "dvd_bluray",
+]);
+
+const COLLECTIBLE_CATEGORIES = new Set([
+  "doll",
+  "collectible",
+  "collector_plate",
+  "toy",
+  "holiday",
+  "board_game",
+  "puzzle",
+  "plush",
+  "action_figure",
+  "trading_card",
+  "sports_memorabilia",
+  "coin",
+  "stamp",
+  "ephemera",
+]);
+
+export function profileForCategory(
+  category: string | undefined,
+): Exclude<ItemProfile, "auto"> {
+  const c = String(category ?? "").trim().toLowerCase();
+  if (c.startsWith("womens_") || c.startsWith("mens_") || CLOTHING_CATEGORIES.has(c))
+    return "clothing";
+  if (c === "art") return "art";
+  if (MEDIA_CATEGORIES.has(c)) return "media";
+  if (COLLECTIBLE_CATEGORIES.has(c)) return "collectibles";
+  return "hard_goods";
+}
+
 export function buildProfiledAnalysisPrompt(profile: string): string {
   const normalized = normalizeItemProfile(profile);
+  if (normalized === "auto") return ANALYSIS_PROMPT + UNIFIED_PROFILE_ADDON;
   const addon = PROFILE_PROMPT_ADDONS[normalized] ?? "";
   return ANALYSIS_PROMPT + addon;
 }

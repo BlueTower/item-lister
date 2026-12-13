@@ -18,6 +18,7 @@ const BATCH_SIZE = 10;
 const GROUP_CONCURRENCY = 2;
 const VERIFY_CONCURRENCY = 3;
 const MERGE_CONCURRENCY = 4;
+const RECOVER_CONCURRENCY = 3;
 
 // The sort route runs under a 300s Vercel maxDuration. Stop starting new work
 // with headroom to spare so a slow run returns a usable (if less polished)
@@ -274,8 +275,11 @@ async function mergeSplitGroups(
   groups: { name: string; indices: number[] }[],
   model: string,
   deadline: number,
-): Promise<{ name: string; indices: number[] }[]> {
-  if (groups.length < 2) return groups;
+): Promise<{
+  groups: { name: string; indices: number[] }[];
+  mergedIndices: Set<number>;
+}> {
+  if (groups.length < 2) return { groups, mergedIndices: new Set() };
 
   const pairs = groups.slice(0, -1);
   const pairVotes = await mapLimit(
@@ -312,15 +316,19 @@ async function mergeSplitGroups(
   );
 
   const merged: { name: string; indices: number[] }[] = [];
+  const mergedIndices = new Set<number>();
   for (let i = 0; i < groups.length; i++) {
     const group = { name: groups[i].name, indices: [...groups[i].indices] };
+    let didMerge = false;
     while (i < groups.length - 1 && pairVotes[i]) {
       i++;
       group.indices.push(...groups[i].indices);
+      didMerge = true;
     }
+    if (didMerge) mergedIndices.add(merged.length);
     merged.push(group);
   }
-  return merged;
+  return { groups: merged, mergedIndices };
 }
 
 // A detail image rejected by an isolated verification may need the surrounding
@@ -338,47 +346,61 @@ async function recoverDetailPhotos(
     .map((_, i) => i)
     .filter((i) => !assigned.has(i))
     .slice(0, 6);
-  for (const index of orphans) {
-    const candidates = groups
-      .filter((g) => g.indices.length < 24)
-      .map((g) => ({
-        g,
-        distance: Math.min(...g.indices.map((i) => Math.abs(i - index))),
-      }))
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 2);
-    if (!candidates.length) continue;
-    const content: Anthropic.ContentBlockParam[] = [
-      { type: "text", text: "UNASSIGNED DETAIL PHOTO:" },
-      ...labeledContent([images[index]]),
-    ];
-    candidates.forEach(({ g }, i) =>
-      content.push(
-        { type: "text", text: `Candidate group ${i + 1}:` },
-        ...labeledContent(g.indices.slice(0, 12).map((j) => images[j])),
-      ),
-    );
-    content.push({
-      type: "text",
-      text: 'Is the unassigned image a tag, close-up or tape-measure view of exactly one candidate item? Compare textile texture, seams, trim, shape, color and measurement placement with ALL candidate views. A cropped view need not show the full item, but matching color or adjacency alone is insufficient. Reject conflicting labels/construction or ambiguous identical items. Return {"group":0,"detailPhoto":false,"evidence":""} if uncertain. Otherwise return {"group":1-based candidate number,"detailPhoto":true,"evidence":"specific visible matching features"}. JSON only.',
-    });
-    const vote = await claudeJson<{
-      group?: number;
-      detailPhoto?: boolean;
-      evidence?: string;
-    }>(client, model, content, 250, "recover detail", deadline);
-    if (
-      vote?.detailPhoto === true &&
-      Number.isInteger(vote.group) &&
-      vote.group! > 0 &&
-      vote.group! <= candidates.length &&
-      typeof vote.evidence === "string" &&
-      vote.evidence.length >= 15
-    ) {
-      const g = candidates[vote.group! - 1].g;
-      g.indices.push(index);
-      g.indices.sort((a, b) => a - b);
-    }
+  // Snapshot initial group indices so concurrent candidate selection is
+  // deterministic and does not race with mutations.
+  const snapshots = groups.map((g) => ({ g, indices: [...g.indices] }));
+  const decisions = await mapLimit(
+    orphans,
+    RECOVER_CONCURRENCY,
+    async (index) => {
+      const candidates = snapshots
+        .filter((s) => s.indices.length < 24)
+        .map((s) => ({
+          g: s.g,
+          indices: s.indices,
+          distance: Math.min(...s.indices.map((i) => Math.abs(i - index))),
+        }))
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 2);
+      if (!candidates.length) return null;
+      const content: Anthropic.ContentBlockParam[] = [
+        { type: "text", text: "UNASSIGNED DETAIL PHOTO:" },
+        ...labeledContent([images[index]]),
+      ];
+      candidates.forEach(({ indices }, i) =>
+        content.push(
+          { type: "text", text: `Candidate group ${i + 1}:` },
+          ...labeledContent(indices.slice(0, 12).map((j) => images[j])),
+        ),
+      );
+      content.push({
+        type: "text",
+        text: 'Is the unassigned image a tag, close-up or tape-measure view of exactly one candidate item? Compare textile texture, seams, trim, shape, color and measurement placement with ALL candidate views. A cropped view need not show the full item, but matching color or adjacency alone is insufficient. Reject conflicting labels/construction or ambiguous identical items. Return {"group":0,"detailPhoto":false,"evidence":""} if uncertain. Otherwise return {"group":1-based candidate number,"detailPhoto":true,"evidence":"specific visible matching features"}. JSON only.',
+      });
+      const vote = await claudeJson<{
+        group?: number;
+        detailPhoto?: boolean;
+        evidence?: string;
+      }>(client, model, content, 250, "recover detail", deadline);
+      if (
+        vote?.detailPhoto === true &&
+        Number.isInteger(vote.group) &&
+        vote.group! > 0 &&
+        vote.group! <= candidates.length &&
+        typeof vote.evidence === "string" &&
+        vote.evidence.length >= 15
+      ) {
+        return { index, target: candidates[vote.group! - 1].g };
+      }
+      return null;
+    },
+  );
+  for (const d of decisions) {
+    if (!d) continue;
+    if (d.target.indices.length >= 24 || d.target.indices.includes(d.index))
+      continue;
+    d.target.indices.push(d.index);
+    d.target.indices.sort((a, b) => a - b);
   }
   return groups;
 }
@@ -485,21 +507,33 @@ export async function sortPhotos(
     m,
     deadline,
   );
-  const merged = await mergeSplitGroups(
+  const { groups: merged, mergedIndices } = await mergeSplitGroups(
     client,
     images,
     verified.groups,
     m,
     deadline,
   );
-  const checked =
-    merged.length < verified.groups.length
-      ? await verifyGroups(client, images, merged, m, deadline)
-      : { groups: merged, orphans: [] };
-  await recoverDetailPhotos(client, images, checked.groups, m, deadline);
-  const assigned = new Set(checked.groups.flatMap((g) => g.indices));
+  // Only re-verify groups that were actually merged; unmerged groups were
+  // already verified in the pass immediately above and did not change.
+  const checkedGroups = [...merged];
+  if (mergedIndices.size > 0) {
+    const slots = [...mergedIndices];
+    const rechecked = await verifyGroups(
+      client,
+      images,
+      slots.map((idx) => merged[idx]),
+      m,
+      deadline,
+    );
+    slots.forEach((slot, i) => {
+      checkedGroups[slot] = rechecked.groups[i];
+    });
+  }
+  await recoverDetailPhotos(client, images, checkedGroups, m, deadline);
+  const assigned = new Set(checkedGroups.flatMap((g) => g.indices));
   return {
-    groups: uniqueNames(checked.groups),
+    groups: uniqueNames(checkedGroups),
     orphanIndices: images.map((_, i) => i).filter((i) => !assigned.has(i)),
   };
 }

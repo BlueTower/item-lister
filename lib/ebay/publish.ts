@@ -860,12 +860,13 @@ async function uploadPhoto(
 ): Promise<PhotoUpload> {
   const data = base64.includes(",") ? base64.split(",")[1] : base64;
   const bytes = Buffer.from(data, "base64");
-  const form = new FormData();
-  form.append(
-    "image",
-    new Blob([new Uint8Array(bytes)], { type: mediaType }),
-    name,
+  const view = new Uint8Array(
+    bytes.buffer as ArrayBuffer,
+    bytes.byteOffset,
+    bytes.byteLength,
   );
+  const form = new FormData();
+  form.append("image", new Blob([view], { type: mediaType }), name);
   // fetch sets the multipart Content-Type (with boundary) from the FormData.
   const auth = { Authorization: `Bearer ${accessToken}` };
   const resp = await boundedFetch(`${EBAY_MEDIA_BASE}/image/create_image_from_file`, {
@@ -1128,11 +1129,38 @@ export async function publishListing(
     throw new Error(
       "Every selected photo must upload before publication. Retry the failed uploads.",
     );
-  const [meta, accepted, options] = await Promise.all([
-    categoryAspects(catId),
-    acceptedConditionIds(catId, accessToken),
-    fetchAccountOptions(accessToken),
-  ]);
+  const settle = <T>(
+    p: Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> =>
+    p.then(
+      (value) => ({ ok: true as const, value }),
+      (error) => ({ ok: false as const, error }),
+    );
+  // Fetch all independent pre-write state in one parallel hop (metadata,
+  // live policies, existing offers, and existing inventory item). Offer and
+  // inventory errors are deferred until after schema/policy validation so the
+  // seller always sees the most actionable error first and zero writes happen
+  // before every check passes.
+  const [meta, accepted, options, offersResult, priorResult] =
+    await Promise.all([
+      categoryAspects(catId),
+      acceptedConditionIds(catId, accessToken),
+      fetchAccountOptions(accessToken),
+      settle(
+        ebayRequest(
+          accessToken,
+          "GET",
+          `${EBAY_INV_BASE}/offer?sku=${encodeURIComponent(sku)}&marketplace_id=${EBAY_MARKETPLACE_ID}`,
+        ),
+      ),
+      settle(
+        ebayRequest(
+          accessToken,
+          "GET",
+          EBAY_INV_BASE + "/inventory_item/" + encodeURIComponent(sku),
+        ),
+      ),
+    ]);
   if (!meta.length || !accepted.size)
     throw new Error(
       "eBay category metadata is unavailable. Your draft is saved; retry later.",
@@ -1167,16 +1195,29 @@ export async function publishListing(
     );
   const issues = validateAspects(aspects, meta);
   if (issues.length) throw new Error(issues.join("; "));
-  const existing = await findPublishedOffer(accessToken, sku);
-  if (existing)
-    return {
-      success: false,
-      sku,
-      alreadyListed: true,
-      ...existing,
-      error:
-        "This SKU is already live. Open the existing listing to confirm the previous attempt before posting again.",
-    };
+  if (!offersResult.ok) throw offersResult.error;
+  const offers = offersResult.value;
+  if (!offers.ok && offers.status !== 404 && !errorIds(offers).includes(25713))
+    throw new Error(
+      "Could not verify whether this SKU is already live. Nothing was overwritten; retry later.",
+    );
+  const existingList: any[] = offers.ok ? (offers.json?.offers ?? []) : [];
+  for (const o of existingList) {
+    if (String(o?.status || "").toUpperCase() === "PUBLISHED") {
+      return {
+        success: false,
+        sku,
+        alreadyListed: true,
+        offerId: String(o.offerId || ""),
+        listingId: String(o?.listing?.listingId || ""),
+        error:
+          "This SKU is already live. Open the existing listing to confirm the previous attempt before posting again.",
+      };
+    }
+  }
+  const previous = existingList.find(
+    (o: any) => o.status !== "PUBLISHED" && o.format === "FIXED_PRICE",
+  );
   const identifiers = extractProductIdentifiers(listing),
     brand = realBrand(listing);
   const inventoryItem = {
@@ -1232,11 +1273,8 @@ export async function publishListing(
     },
     includeCatalogProductDetails: false,
   };
-  const prior = await ebayRequest(
-    accessToken,
-    "GET",
-    EBAY_INV_BASE + "/inventory_item/" + encodeURIComponent(sku),
-  );
+  if (!priorResult.ok) throw priorResult.error;
+  const prior = priorResult.value;
   if (!prior.ok && prior.status !== 404 && !errorIds(prior).includes(25713))
     throw new Error("Could not verify the inventory SKU before writing.");
   if (prior.ok) {
@@ -1246,7 +1284,7 @@ export async function publishListing(
     if (
       !input.allowDraftUpdate &&
       (p?.product?.title !== inventoryItem.product.title ||
-      p?.product?.description !== inventoryItem.product.description ||
+        p?.product?.description !== inventoryItem.product.description ||
         JSON.stringify(p?.product?.imageUrls) !== JSON.stringify(photoUrls))
     )
       throw new Error(
@@ -1273,23 +1311,7 @@ export async function publishListing(
         r,
       ),
     };
-  // Reconcile existing unpublished offers before creating. Do not blindly retry POST.
-  const offers = await ebayRequest(
-    accessToken,
-    "GET",
-    EBAY_INV_BASE +
-      "/offer?sku=" +
-      encodeURIComponent(sku) +
-      "&marketplace_id=" +
-      EBAY_MARKETPLACE_ID,
-  );
-  if (!offers.ok && offers.status !== 404 && !errorIds(offers).includes(25713))
-    throw new Error(
-      "Could not confirm the existing offer state. Retry to reconcile before creating an offer.",
-    );
-  const previous = (offers.json?.offers ?? []).find(
-    (o: any) => o.status !== "PUBLISHED" && o.format === "FIXED_PRICE",
-  );
+  // Reuse the pre-write offer lookup (PUT /inventory_item never creates offers).
   let offerId = previous?.offerId;
   const offerResp = offerId
     ? await ebayRequest(

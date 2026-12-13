@@ -47,6 +47,10 @@ export function CloudBatch({
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
+      if (document.hidden) {
+        if (active) timer = setTimeout(poll, 30_000);
+        return;
+      }
       let delay = 5000;
       try {
         const data = await call({
@@ -95,6 +99,14 @@ export function CloudBatch({
               error: row.job.error,
             });
         }
+        const batchSettled =
+          data.items.length > 0 &&
+          !data.moreResults &&
+          data.items.every((row: { job?: { status?: string } }) => {
+            const s = row.job?.status;
+            return s === "succeeded" || s === "failed";
+          });
+        if (batchSettled) delay = Math.max(delay, 60_000);
       } catch (e) {
         if (active) setError((e as Error).message);
       }

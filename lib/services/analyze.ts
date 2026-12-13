@@ -19,9 +19,9 @@ import {
 } from "@/lib/anthropic";
 import { guardApiRequest, safeErrorResponse } from "@/lib/api-guard";
 import {
-  PROFILE_ROUTER_PROMPT,
   buildProfiledAnalysisPrompt,
   normalizeItemProfile,
+  profileForCategory,
 } from "@/lib/prompts";
 import { toImageBlock, type ImageBlock } from "@/lib/images";
 import { optimizeTitle } from "@/lib/titleOptimizer";
@@ -36,7 +36,6 @@ import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
 export const maxDuration = 300;
 
 const ANALYSIS_MODEL = "claude-opus-4-8";
-const ROUTER_MODEL = "claude-sonnet-4-6";
 const MAX_IMAGES = 24;
 const MAX_NOTES_CHARS = 1500;
 
@@ -60,10 +59,9 @@ export function analysisRequestText(notes: string): string {
 
 // Stop starting work once the budget is spent — headroom under maxDuration.
 const ANALYZE_TIME_BUDGET_MS = 250_000;
-// Per-call caps: the SDK's default timeout is 10 MINUTES, so without these one
+// Per-call cap: the SDK's default timeout is 10 MINUTES, so without this one
 // stalled call would eat the whole function budget. SDK-internal retries stay
-// off — the loops below are the single retry layer.
-const ROUTER_TIMEOUT_MS = 20_000;
+// off — the loop below is the single retry layer.
 const ANALYSIS_CALL_TIMEOUT_MS = 120_000;
 // Don't bother starting a call with less budget than this left.
 const MIN_CALL_MS = 5_000;
@@ -75,53 +73,6 @@ function toImageBlocks(images: AnalyzeRequestBody["images"]): ImageBlock[] {
     if (block) blocks.push(block);
   }
   return blocks;
-}
-
-// Mirrors route_item_profile(): honor a forced profile, else ask the model.
-// Falls back to hard_goods when the router can't run (error or budget spent) —
-// same fallback the catch below has always used.
-async function routeProfile(
-  client: Anthropic,
-  imageBlocks: ImageBlock[],
-  requested: string,
-  routerModel: string,
-  deadline: number,
-): Promise<string> {
-  const forced = normalizeItemProfile(requested);
-  if (forced !== "auto") return forced;
-
-  const remaining = deadline - Date.now();
-  if (remaining < MIN_CALL_MS) return "hard_goods";
-
-  try {
-    const resp = await measuredMessage(
-      "routing",
-      client,
-      {
-        model: routerModel,
-        max_tokens: 300,
-        messages: [
-          {
-            role: "user",
-            content: [
-              ...imageBlocks,
-              { type: "text", text: PROFILE_ROUTER_PROMPT },
-            ],
-          },
-        ],
-      },
-      { timeout: Math.min(ROUTER_TIMEOUT_MS, remaining), maxRetries: 0 },
-    );
-    const text = firstText(resp);
-    const data = parseModelJson<{ profile?: string }>(text);
-    const routed = normalizeItemProfile(data?.profile ?? "auto");
-    return routed !== "auto" ? routed : "hard_goods";
-  } catch (e) {
-    // Auth/billing failures must surface, not silently fall back to a profile.
-    const fatal = anthropicAuthError(e);
-    if (fatal) throw fatal;
-    return "hard_goods";
-  }
 }
 
 function firstText(resp: Anthropic.Message): string {
@@ -145,7 +96,6 @@ async function handle(input: unknown) {
   // the trusted default on anything unknown (prevents billing an arbitrary or
   // premium model to the owner's key).
   const analysisModel = resolveModel(body.analysisModel, ANALYSIS_MODEL);
-  const routerModel = resolveModel(body.routerModel, ROUTER_MODEL);
   // Only 5.x models take the user's effort choice; 4.x requests stay unchanged.
   const analysisEffort = thinksByDefault(analysisModel)
     ? { effort: resolveEffort(body.analysisEffort) }
@@ -179,14 +129,11 @@ async function handle(input: unknown) {
 
   try {
     const deadline = Date.now() + ANALYZE_TIME_BUDGET_MS;
-    const profile = await routeProfile(
-      client,
-      imageBlocks,
-      body.profile,
-      routerModel,
-      deadline,
-    );
-    const systemPrompt = buildProfiledAnalysisPrompt(profile);
+    // When profile is "auto", fold all five compact profile addenda into one
+    // unified cached system prompt — eliminates the separate full-res router
+    // call and keeps one shared Anthropic prompt cache across mixed batches.
+    const requestedProfile = normalizeItemProfile(body.profile);
+    const systemPrompt = buildProfiledAnalysisPrompt(requestedProfile);
 
     // Retry up to 3 times, mirroring the Python analyze_photos() loop — but
     // never start an attempt the time budget can't cover.
@@ -248,7 +195,10 @@ async function handle(input: unknown) {
           }),
         );
         listing.description = cleanGeneratedDescription(listing.description);
-        listing.item_profile = profile;
+        listing.item_profile =
+          requestedProfile === "auto"
+            ? profileForCategory(listing.category)
+            : requestedProfile;
         listing.evidence = Object.fromEntries(
           supported.map((s: any) => [s.name, s.photoIndices]),
         );

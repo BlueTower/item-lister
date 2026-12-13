@@ -129,7 +129,13 @@ async function handle(input: unknown) {
         {
           model,
           max_tokens: 3000,
-          system: SYSTEM_PROMPT,
+          system: [
+            {
+              type: "text",
+              text: SYSTEM_PROMPT,
+              cache_control: { type: "ephemeral" },
+            },
+          ],
           tools: [
             {
               type: "web_search_20250305",

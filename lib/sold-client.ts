@@ -1,6 +1,5 @@
 "use client";
 import { currentAccessCode } from "./api-client";
-import { getAnalysisModel } from "./model-preferences";
 import type { ListingResult, SoldResearch } from "./types";
 
 // Browser-side call to /api/research-sold. Never throws and never prompts:
@@ -27,11 +26,7 @@ export async function fetchSoldResearch(
         "content-type": "application/json",
         ...(code ? { "x-app-secret": code } : {}),
       },
-      body: JSON.stringify({
-        listing,
-        notes,
-        model: getAnalysisModel() ?? undefined,
-      }),
+      body: JSON.stringify({ listing, notes }),
     });
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;

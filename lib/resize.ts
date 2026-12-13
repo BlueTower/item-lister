@@ -8,7 +8,10 @@
 //                  when a whole batch is sent at once.
 
 const FULL_DIM = 1024;
-const FULL_QUALITY = 0.82;
+const MOBILE =
+  typeof navigator !== "undefined" &&
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const FULL_QUALITY = MOBILE ? 0.78 : 0.82;
 const THUMB_DIM = 360;
 const THUMB_QUALITY = 0.5;
 
@@ -22,22 +25,27 @@ export interface ResizedImage {
 
 export async function resizeImage(file: File): Promise<ResizedImage> {
   const bitmap = await loadBitmap(file);
-  const full = drawToJpeg(bitmap, FULL_DIM, FULL_QUALITY);
-  // Retain the original locally; upload a high-detail derivative bounded for Vercel.
-  let upload = drawToJpeg(bitmap, 2400, 0.9);
-  if (upload.length > 2_700_000) upload = drawToJpeg(bitmap, 2000, 0.8);
-  if (upload.length > 2_700_000) upload = drawToJpeg(bitmap, 1600, 0.75);
-  if (upload.length > 2_700_000)
-    throw new Error("Photo is too large to upload.");
-  const thumb = drawToJpeg(bitmap, THUMB_DIM, THUMB_QUALITY);
-  if ("close" in bitmap) bitmap.close();
-  return {
-    original: file,
-    uploadData: upload.split(",")[1],
-    mediaType: "image/jpeg",
-    data: full.split(",")[1],
-    previewUrl: thumb,
-  };
+  try {
+    const full = drawToJpeg(bitmap, FULL_DIM, FULL_QUALITY);
+    // Retain the original locally; upload a high-detail derivative bounded for Vercel.
+    let upload = drawToJpeg(bitmap, 2400, MOBILE ? 0.85 : 0.9);
+    if (upload.length > 2_700_000)
+      upload = drawToJpeg(bitmap, 2000, MOBILE ? 0.75 : 0.8);
+    if (upload.length > 2_700_000)
+      upload = drawToJpeg(bitmap, 1600, MOBILE ? 0.7 : 0.75);
+    if (upload.length > 2_700_000)
+      throw new Error("Photo is too large to upload.");
+    const thumb = drawToJpeg(bitmap, THUMB_DIM, THUMB_QUALITY);
+    return {
+      original: file,
+      uploadData: upload.split(",")[1],
+      mediaType: "image/jpeg",
+      data: full.split(",")[1],
+      previewUrl: thumb,
+    };
+  } finally {
+    if ("close" in bitmap) bitmap.close();
+  }
 }
 
 function drawToJpeg(
@@ -51,10 +59,15 @@ function drawToJpeg(
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not process image.");
-  ctx.drawImage(src, 0, 0, width, height);
-  return canvas.toDataURL("image/jpeg", quality);
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not process image.");
+    ctx.drawImage(src, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 function scaleDown(w: number, h: number, max: number) {

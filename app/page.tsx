@@ -9,7 +9,12 @@ import {
   useState,
 } from "react";
 import { withConditionDefaults } from "@/lib/listing-defaults";
-import { runBatch, type QueueProgress } from "@/lib/batch-queue";
+import {
+  createAsyncQueue,
+  runBatch,
+  type AsyncQueue,
+  type QueueProgress,
+} from "@/lib/batch-queue";
 import {
   loadDraft,
   saveDraft,
@@ -34,11 +39,13 @@ import { MAX_ITEM_PHOTOS, trayPhotoIds } from "@/lib/capture";
 import { fetchSoldResearch } from "@/lib/sold-client";
 import { shouldAutoApply } from "@/lib/sold-pricing";
 import { loadAccountOptions } from "@/lib/account-options-client";
+import { fetchEbayStatus } from "@/lib/ebay-status-client";
 import {
   applyShippingDefaults,
   rememberShipping,
 } from "@/lib/shipping-defaults";
 import { QuickCapture } from "./QuickCapture";
+import { InstallPrompt } from "./InstallPrompt";
 import { EbayConnect } from "./EbayConnect";
 import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
@@ -63,6 +70,10 @@ type PostMode = "draft" | "publish";
 const MAX_PHOTOS = 1000;
 const SORT_CHUNK = 100;
 const WRITE_CONCURRENCY = 3;
+// Quick capture runs the full pipeline per item (analyze, prepare, sold web
+// search, and eBay draft staging). Cap concurrent submissions so rapid phone
+// shooting doesn't slam Anthropic or eBay and trigger 429s.
+const CAPTURE_CONCURRENCY = 2;
 // eBay accepts at most 24 photos per listing. They ship to eBay in small
 // batches (lib/uploadBatches.ts) before publish, so no single request ever
 // nears Vercel's 4.5 MB body limit.
@@ -282,18 +293,22 @@ export default function Home() {
 
   // Keep eBay connection status in sync (also after the connect bar updates).
   useEffect(() => {
-    const check = () =>
-      fetch("/api/ebay/status", { cache: "no-store" })
-        .then((r) => r.json())
-        .then((d) => setEbayConnected(Boolean(d.connected)))
+    const sync = (force = false) =>
+      fetchEbayStatus(force)
+        .then((s) => setEbayConnected(s.connected))
         .catch(() => setEbayConnected(false));
-    check();
-    const onFocus = () => check();
+    void sync();
+    const onFocus = () => void sync(true);
+    const onConn = () => void sync(true);
+    const onStatus = (e: Event) =>
+      setEbayConnected(Boolean((e as CustomEvent<{ connected: boolean }>).detail?.connected));
     window.addEventListener("focus", onFocus);
-    window.addEventListener("ebay-connection-changed", onFocus);
+    window.addEventListener("ebay-connection-changed", onConn);
+    window.addEventListener("ebay-status", onStatus);
     return () => {
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("ebay-connection-changed", onFocus);
+      window.removeEventListener("ebay-connection-changed", onConn);
+      window.removeEventListener("ebay-status", onStatus);
     };
   }, []);
 
@@ -357,25 +372,22 @@ export default function Home() {
     setSorting(true);
     setError(null);
     try {
-      // Continue bin lettering after any SKUs already on eBay for this bin.
-      let skuOffset = 0;
-      if (binPrefix.trim()) {
-        try {
-          const r = await apiPost("/api/ebay/next-sku", {
-            prefix: binPrefix.trim(),
-          });
-          const d = (await readJson(r)) as { ok?: boolean; nextIndex?: number };
-          if (
-            d.ok &&
-            Number.isInteger(d.nextIndex) &&
-            (d.nextIndex as number) > 0
-          ) {
-            skuOffset = d.nextIndex as number;
-          }
-        } catch {
-          /* not connected or lookup failed — start at A like before */
-        }
-      }
+      // Start bin SKU lookup alongside sorting instead of blocking sort on it.
+      const skuOffsetPromise: Promise<number> = binPrefix.trim()
+        ? apiPost("/api/ebay/next-sku", { prefix: binPrefix.trim() })
+            .then(
+              (r) =>
+                readJson(r) as Promise<{ ok?: boolean; nextIndex?: number }>,
+            )
+            .then((d) =>
+              d.ok &&
+              Number.isInteger(d.nextIndex) &&
+              (d.nextIndex as number) > 0
+                ? (d.nextIndex as number)
+                : 0,
+            )
+            .catch(() => 0)
+        : Promise.resolve(0);
 
       // Sort in chunks so each request's thumbnail payload stays small.
       type RawGroup = { name: string; photoIds: string[] };
@@ -429,6 +441,7 @@ export default function Home() {
         .filter((p) => !assigned.has(p.id))
         .map((p) => p.id);
 
+      const skuOffset = await skuOffsetPromise;
       const nextGroups: ItemGroup[] = merged.map((g, i) => ({
         id: newId(),
         sku: `${buildSku(binPrefix, skuOffset + i).slice(0, 37)}-${newId().replace(/-/g, "").slice(0, 12)}`,
@@ -560,30 +573,39 @@ export default function Home() {
   // An item with open issues simply waits in the listings for review.
   const autoStageDraft = async (groupId: string) => {
     if (!ebayConnectedRef.current) return;
+    let staged: ItemGroup | undefined;
     try {
       const options = await loadAccountOptions();
       setGroups((prev) =>
-        prev.map((g) =>
-          g.id === groupId && g.status === "done" && !g.postStatus
-            ? { ...g, shipping: applyShippingDefaults(g.shipping ?? {}, options) }
-            : g,
-        ),
+        prev.map((g) => {
+          if (
+            g.id !== groupId ||
+            g.status !== "done" ||
+            (g.postStatus && g.postStatus !== "idle")
+          )
+            return g;
+          const next = {
+            ...g,
+            shipping: applyShippingDefaults(g.shipping ?? {}, options),
+          };
+          staged = next;
+          return next;
+        }),
       );
     } catch {
       return;
     }
-    // Let the updates above land in groupsRef before reading them back.
-    await sleep(250);
-    const g = groupsRef.current.find((x) => x.id === groupId);
-    if (!g || g.status !== "done" || (g.postStatus && g.postStatus !== "idle"))
-      return;
-    if (draftIssues(g).length) return;
+    if (!staged) return;
+    groupsRef.current = groupsRef.current.map((g) =>
+      g.id === groupId ? staged! : g,
+    );
+    if (draftIssues(staged).length) return;
     await postGroupRef.current(groupId, "draft");
   };
 
   // ── Write listings ──────────────────────────────────────
   const writeGroup = useCallback(
-    async (groupId: string) => {
+    async (groupId: string, opts?: { awaitFollowUp?: boolean }) => {
       // Snapshot this group's photos from the latest state (no stale closure).
       const group = groupsRef.current.find((g) => g.id === groupId);
       if (!group || group.cloudBatchId || inFlight.current.has(groupId)) return;
@@ -597,6 +619,7 @@ export default function Home() {
           g.id === groupId ? { ...g, status: "writing", error: undefined } : g,
         ),
       );
+      let followUp: Promise<void> | undefined;
       try {
         const res = await apiPost("/api/analyze", {
           profile: "auto",
@@ -624,10 +647,16 @@ export default function Home() {
                   preparation: undefined,
                   comps: undefined,
                   compsStatus: "loading",
+                  soldResearch: undefined,
+                  soldStatus: "loading",
                 }
               : g,
           ),
         );
+        // Sold-price research (Claude web search) only needs the analyzed
+        // listing text/specifics and seller notes — not eBay's category_id or
+        // aspect schema — so start it in parallel with /api/ebay/prepare.
+        const soldDone = fetchSoldResearch(data.listing, group.sellerNotes);
         // Resolve final category/schema before review, never during publication.
         let researchListing = data.listing;
         try {
@@ -704,24 +733,18 @@ export default function Home() {
             );
           }
         })();
-        // Sold-price research (Claude web search) runs alongside. Its price
-        // replaces the photo-only guess when the match is solid and the seller
-        // hasn't edited the draft in the meantime. Captured items are then
-        // saved to eBay as a draft automatically.
-        void (async () => {
-          setGroups((prev) =>
-            prev.map((g) =>
-              g.id === groupId ? { ...g, soldStatus: "loading" as const } : g,
-            ),
-          );
-          const research = await fetchSoldResearch(
-            researchListing,
-            group.sellerNotes,
-          );
-          await compsDone.catch(() => {});
+        // Settle the in-flight sold-price research once prepare & comps finish.
+        // Its price replaces the photo-only guess when the match is solid and
+        // the seller hasn't edited the draft in the meantime. Captured items
+        // are then saved to eBay as a draft automatically.
+        followUp = (async () => {
+          const [research] = await Promise.all([
+            soldDone,
+            compsDone.catch(() => {}),
+          ]);
           setGroups((prev) =>
             prev.map((g) => {
-              if (g.id !== groupId) return g;
+              if (g.id !== groupId || !g.listing) return g;
               const base = {
                 ...g,
                 soldResearch: research,
@@ -731,7 +754,6 @@ export default function Home() {
               };
               const price = research.listPrice ?? research.recommended;
               return g.listing === researchListing &&
-                g.listing &&
                 price &&
                 shouldAutoApply(research)
                 ? { ...base, listing: { ...g.listing, suggested_price: price } }
@@ -739,7 +761,7 @@ export default function Home() {
             }),
           );
           if (group.autoDraft) await autoStageDraft(groupId);
-        })();
+        })().catch(() => {});
       } catch (e) {
         setGroups((prev) =>
           prev.map((g) =>
@@ -751,9 +773,40 @@ export default function Home() {
       } finally {
         inFlight.current.delete(groupId);
       }
+      if (opts?.awaitFollowUp && followUp) await followUp;
     },
     [photoMap],
   );
+  const writeGroupRef = useRef(writeGroup);
+  writeGroupRef.current = writeGroup;
+
+  // Bounded background queue for Quick Capture submissions so rapid phone
+  // capture drains smoothly without slamming Anthropic and eBay in parallel.
+  const [captureBusy, setCaptureBusy] = useState(false);
+  const mountedRef = useRef(true);
+  const captureQueueRef = useRef<AsyncQueue<string> | null>(null);
+  if (!captureQueueRef.current) {
+    captureQueueRef.current = createAsyncQueue<string>(
+      CAPTURE_CONCURRENCY,
+      async (id) => {
+        const current = groupsRef.current.find((g) => g.id === id);
+        if (!current || current.status !== "idle") return;
+        await writeGroupRef.current(id, { awaitFollowUp: true });
+      },
+      {
+        onChange: ({ active, pending }) => {
+          if (mountedRef.current) setCaptureBusy(active + pending > 0);
+        },
+      },
+    );
+  }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      captureQueueRef.current?.clear();
+    };
+  }, []);
 
   const writeAll = async () => {
     // Only write listings that don't exist yet. Re-running everything after a
@@ -1036,8 +1089,41 @@ export default function Home() {
   const hasWork = photos.length > 0 || groups.length > 0;
   const busy =
     sorting ||
+    captureBusy ||
     Boolean(queue?.running) ||
     groups.some((g) => g.status === "writing" || g.postStatus === "posting");
+
+  // Keep the screen on while writing/posting so Android doesn't suspend the tab.
+  useEffect(() => {
+    if (!busy) return;
+    type WakeLockSentinel = { release: () => Promise<void> };
+    type WakeLockNavigator = Navigator & {
+      wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinel> };
+    };
+    let lock: WakeLockSentinel | null = null;
+    let gone = false;
+    const acquire = async () => {
+      if (gone || document.hidden) return;
+      try {
+        lock = (await (navigator as WakeLockNavigator).wakeLock?.request(
+          "screen",
+        )) ?? null;
+      } catch {
+        lock = null;
+      }
+    };
+    void acquire();
+    const onVis = () => {
+      if (document.visibilityState === "visible" && busy) void acquire();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", onVis);
+      void lock?.release();
+    };
+  }, [busy]);
+
   async function startNewBatch() {
     const unposted = groups.filter(
       (g) => g.listing && g.postStatus !== "posted",
@@ -1052,6 +1138,7 @@ export default function Home() {
     )
       return;
     try {
+      captureQueueRef.current?.clear();
       await clearDraft();
       setPhotos([]);
       setGroups([]);
@@ -1100,7 +1187,7 @@ export default function Home() {
     // writeGroup reads groupsRef, so the new item must be visible there now.
     groupsRef.current = [...groupsRef.current, group];
     setGroups((prev) => [...prev, group]);
-    void writeGroup(id);
+    captureQueueRef.current?.enqueue(id);
   };
 
   if (!restored) return <main className="wrap">Restoring saved work…</main>;
@@ -1140,6 +1227,7 @@ export default function Home() {
       </header>
 
       <EbayConnect />
+      <InstallPrompt />
 
       {step === "capture" && (
         <QuickCapture

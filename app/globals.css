@@ -1550,3 +1550,16 @@ textarea {
 .post-result.draft-saved {
   color: var(--color-accent-deep);
 }
+
+.install-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+  text-align: center;
+}
+
+.install-hint .btn-ghost {
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.35rem;
+  font-size: 0.75rem;
+}

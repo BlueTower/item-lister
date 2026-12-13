@@ -315,3 +315,119 @@ test("the original batch flow is still one tap away and at ?screen=batch", async
     page.getByRole("button", { name: "These photos are one item" }),
   ).toBeVisible();
 });
+
+test("rapid quick-capture submissions are bounded to 2 concurrent pipelines and all finish", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  const seen = await setup(page, true);
+
+  let activeAnalyze = 0;
+  let maxActiveAnalyze = 0;
+  let activeSold = 0;
+  let maxActiveSold = 0;
+  let activePipelines = 0;
+  let maxActivePipelines = 0;
+
+  await page.unroute("**/api/analyze");
+  await page.route("**/api/analyze", async (r) => {
+    const body = r.request().postDataJSON();
+    seen.analyze.push(body);
+    activeAnalyze++;
+    maxActiveAnalyze = Math.max(maxActiveAnalyze, activeAnalyze);
+    activePipelines++;
+    maxActivePipelines = Math.max(maxActivePipelines, activePipelines);
+    const n = seen.analyze.length;
+    await new Promise((res) => setTimeout(res, 150));
+    activeAnalyze--;
+    return r.fulfill({
+      json: {
+        ok: true,
+        listing: {
+          title: `Canon EOS Rebel T5 #${n}`,
+          description: "Tested and working.",
+          brand: "Canon",
+          item_type: "Camera",
+          condition: "EXCELLENT",
+          suggested_price: 90,
+          item_specifics: { Brand: "Canon", Model: "T5" },
+        },
+        usage: [],
+      },
+    });
+  });
+
+  await page.unroute("**/api/research-sold");
+  await page.route("**/api/research-sold", async (r) => {
+    seen.sold.push(r.request().postDataJSON());
+    activeSold++;
+    maxActiveSold = Math.max(maxActiveSold, activeSold);
+    await new Promise((res) => setTimeout(res, 120));
+    activeSold--;
+    return r.fulfill({
+      json: {
+        ok: true,
+        research: {
+          ok: true,
+          checkedAt: new Date().toISOString(),
+          identified: "Canon EOS Rebel T5 kit",
+          summary: "Two recent sales of the same kit.",
+          confidence: 80,
+          soldCount: 2,
+          askingCount: 1,
+          low: 149,
+          high: 199.99,
+          median: 174.5,
+          recommended: 175,
+          sources: [
+            { title: "T5 kit", price: 149, kind: "sold", date: "2026-07-11" },
+            { title: "T5 kit pristine", price: 199.99, kind: "sold" },
+          ],
+        },
+      },
+    });
+  });
+
+  await page.unroute("**/api/ebay/publish");
+  await page.route("**/api/ebay/publish", async (r) => {
+    const b = r.request().postDataJSON();
+    seen.publish.push(b);
+    activePipelines--;
+    return r.fulfill({
+      json: { success: true, sku: b.sku, draft: true, offerId: `offer-${seen.publish.length}` },
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("Restoring saved work…")).toBeHidden();
+
+  const gallery = page.locator(".capture input[type=file][multiple]");
+  for (let i = 1; i <= 5; i++) {
+    await gallery.setInputFiles([
+      { name: `item-${i}.png`, mimeType: "image/png", buffer: png },
+    ]);
+    await expect(page.locator(".capture > .thumbs .thumb")).toHaveCount(1);
+    await page.getByLabel(/Notes/).fill(`Rapid item ${i}`);
+    await page.getByRole("button", { name: "Submit item (1)" }).click();
+    await expect(page.locator(".capture > .thumbs .thumb")).toHaveCount(0);
+  }
+
+  await expect.poll(() => seen.publish.length, { timeout: 15000 }).toBe(5);
+  expect(seen.analyze).toHaveLength(5);
+  expect(seen.sold).toHaveLength(5);
+  expect(seen.analyze.map((a) => a.notes)).toEqual([
+    "Rapid item 1",
+    "Rapid item 2",
+    "Rapid item 3",
+    "Rapid item 4",
+    "Rapid item 5",
+  ]);
+  expect(maxActiveAnalyze).toBeLessThanOrEqual(2);
+  expect(maxActiveSold).toBeLessThanOrEqual(2);
+  expect(maxActivePipelines).toBeLessThanOrEqual(2);
+});

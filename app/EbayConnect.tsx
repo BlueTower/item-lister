@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { clearAccountOptions } from "@/lib/account-options-client";
 import { apiPost } from "@/lib/api-client";
+import {
+  clearEbayStatusCache,
+  fetchEbayStatus,
+} from "@/lib/ebay-status-client";
 
 interface Status {
   configured: boolean;
@@ -18,13 +22,8 @@ export function EbayConnect() {
   const [authorizeUrl, setAuthorizeUrl] = useState("");
   const [pasteValue, setPasteValue] = useState("");
 
-  const refresh = useCallback(async () => {
-    try {
-      const r = await fetch("/api/ebay/status", { cache: "no-store" });
-      setStatus((await r.json()) as Status);
-    } catch {
-      setStatus({ configured: false, connected: false });
-    }
+  const refresh = useCallback(async (force = false) => {
+    setStatus(await fetchEbayStatus(force));
   }, []);
 
   useEffect(() => {
@@ -49,8 +48,9 @@ export function EbayConnect() {
     try {
       await apiPost("/api/ebay/disconnect", {});
       clearAccountOptions();
+      clearEbayStatusCache();
       window.dispatchEvent(new Event("ebay-connection-changed"));
-      await refresh();
+      await refresh(true);
       setNotice({ ok: true, msg: "Disconnected from eBay." });
     } finally {
       setBusy(false);
@@ -87,8 +87,9 @@ export function EbayConnect() {
       if (!data.ok) throw new Error(data.error || "Couldn't connect.");
       setPasteValue("");
       clearAccountOptions();
+      clearEbayStatusCache();
       window.dispatchEvent(new Event("ebay-connection-changed"));
-      await refresh();
+      await refresh(true);
       setNotice({ ok: true, msg: "eBay account connected!" });
     } catch (e) {
       setNotice({ ok: false, msg: (e as Error).message });
