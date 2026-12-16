@@ -1644,10 +1644,6 @@ export default function Home() {
         />
       )}
 
-      <p className="footnote">
-        Drafts and photos are saved on this device. Keep this tab open while a
-        batch is processing.
-      </p>
     </main>
   );
 }
