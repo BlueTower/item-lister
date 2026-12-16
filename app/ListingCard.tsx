@@ -67,6 +67,7 @@ interface ListingCardProps {
   onRetry: (groupId: string) => void;
   onPost: (groupId: string) => void;
   onDraft: (groupId: string) => void;
+  onSaveProduct?: (groupId: string) => void;
 }
 
 export function ListingCard({
@@ -79,6 +80,7 @@ export function ListingCard({
   onRetry,
   onPost,
   onDraft,
+  onSaveProduct,
 }: ListingCardProps) {
   const [open, setOpen] = useState(true);
   const listing = group.listing;
@@ -344,6 +346,36 @@ export function ListingCard({
             </div>
           </div>
 
+          {onSaveProduct && (
+            <div className="post-row save-product-row">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={group.saveStatus === "saving"}
+                onClick={() => onSaveProduct(group.id)}
+              >
+                {group.saveStatus === "saving" ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" /> Saving…
+                  </>
+                ) : group.savedAt ? (
+                  "⭐ Update saved product"
+                ) : (
+                  "⭐ Save to product list"
+                )}
+              </button>
+              {group.saveStatus === "saved" && (
+                <p className="post-result ok" role="status">
+                  ✓ Saved
+                </p>
+              )}
+              {group.saveStatus === "error" && group.saveError && (
+                <p className="post-result err" role="alert">
+                  ⚠️ {group.saveError}
+                </p>
+              )}
+            </div>
+          )}
           <button type="button" onClick={() => onRetry(group.id)}>
             Re-analyze selected photos (replaces this draft)
           </button>
