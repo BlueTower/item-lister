@@ -1293,9 +1293,29 @@ export default function Home() {
     captureQueueRef.current?.enqueue(id);
   };
 
+  // On the capture screen the routine "Saving…/Saved" status is kept for
+  // screen readers only; a save problem still shows.
+  const saveTrouble = /unavailable|Could not save/.test(saveStatus);
+  const quietStatus = step === "capture" && !saveTrouble;
   const saveBar = (
     <div className="save-bar">
-      <p role="status">{saveStatus}</p>
+      <p
+        role="status"
+        style={
+          quietStatus
+            ? {
+                position: "absolute",
+                width: 1,
+                height: 1,
+                overflow: "hidden",
+                clip: "rect(0 0 0 0)",
+                whiteSpace: "nowrap",
+              }
+            : undefined
+        }
+      >
+        {saveStatus}
+      </p>
       {hasWork && (
         <button
           type="button"

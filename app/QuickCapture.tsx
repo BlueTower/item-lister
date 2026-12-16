@@ -446,7 +446,7 @@ export function QuickCapture({
 
       <p className="capture-count" aria-live="polite">
         {count === 0
-          ? "No photos yet"
+          ? ""
           : `${tray.length} photo${tray.length === 1 ? "" : "s"} for this item${pending ? ` · preparing ${pending} more…` : ""}`}
       </p>
 
