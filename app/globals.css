@@ -1477,6 +1477,7 @@ textarea {
   .listing-card-body .meta-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.6rem;
+    grid-auto-flow: row dense;
   }
   .listing-card-body .stat {
     padding: 0.6rem 0.7rem;
