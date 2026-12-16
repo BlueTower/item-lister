@@ -1367,6 +1367,228 @@ textarea {
   scroll-padding-inline: 1rem;
 }
 
+/* Phones: the batch table becomes a stack of cards, one per item, so every
+   field and the "Review details" button fit the screen without sideways
+   scrolling, and the opened listing uses the full screen width. */
+@media (max-width: 760px) {
+  .batch-table-scroll {
+    overflow-x: visible;
+  }
+  .batch-table {
+    min-width: 0;
+    table-layout: auto;
+  }
+  .batch-table colgroup,
+  .batch-table thead {
+    display: none;
+  }
+  .batch-table,
+  .batch-table tbody,
+  .batch-table tr,
+  .batch-table td {
+    display: block;
+    width: 100%;
+  }
+  .batch-table tr.batch-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem 0.75rem;
+    padding: 0.9rem 0;
+    border-top: 1px solid #cbd8d0;
+  }
+  .batch-table td {
+    padding: 0;
+    border-bottom: none;
+  }
+  .batch-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-faint);
+    margin-bottom: 0.25rem;
+  }
+  .batch-table td.cell-photo::before {
+    display: none;
+  }
+  .batch-table td.cell-photo {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .batch-table td.cell-photo input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  .batch-table td.cell-photo img {
+    margin-top: 0;
+  }
+  .batch-table td.cell-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .batch-table td.cell-title {
+    grid-column: 1 / -1;
+  }
+  .batch-table td.cell-status button {
+    width: 100%;
+    font-weight: 600;
+  }
+  .batch-table td.cell-details {
+    padding: 0 0 1rem;
+  }
+  .batch-table input:not([type="checkbox"]),
+  .batch-table select,
+  .batch-table textarea {
+    font-size: 16px;
+  }
+}
+
+/* A fieldset defaults to its content's min width; let the listing card body
+   shrink to the screen and wrap long text instead of running off the edge. */
+.listing-card,
+.listing-card-body {
+  min-width: 0;
+  min-inline-size: 0;
+}
+.listing-card-body {
+  overflow-wrap: anywhere;
+}
+.listing-card-body textarea,
+.listing-card-body input[type="text"],
+.listing-card-body select {
+  max-width: 100%;
+}
+
+@media (max-width: 560px) {
+  /* Show the whole title in the card header, since the title box is one
+     line and cuts it off on a phone. */
+  .listing-card-title strong {
+    white-space: normal;
+    overflow: visible;
+  }
+  .listing-card-body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+  .listing-card-body .meta-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+    grid-auto-flow: row dense;
+  }
+  .listing-card-body .stat {
+    padding: 0.6rem 0.7rem;
+  }
+  /* SKU and condition need the full width to show their whole value. */
+  .listing-card-body .meta-row .stat:has(select),
+  .listing-card-body .meta-row .stat:has(input[id^="sku-"]) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── One item at a time (default on phones) ─────────────── */
+.view-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.view-switch button[aria-pressed="true"] {
+  background: var(--color-accent-deep, #174c38);
+  border-color: var(--color-accent-deep, #174c38);
+  color: #fff;
+}
+.focus-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  scroll-margin-top: 0.5rem;
+}
+.focus-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.focus-nav button {
+  min-width: 48px;
+  min-height: 44px;
+  font-size: 1.6rem;
+  line-height: 1;
+  border: 1px solid #b8cec2;
+  background: #eef5f1;
+  color: #174c38;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.focus-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.focus-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.25;
+}
+.focus-count small {
+  color: var(--color-ink-faint);
+  font-size: 0.8rem;
+}
+.focus-photos {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  border-radius: var(--radius);
+}
+.focus-photos img {
+  flex: 0 0 auto;
+  width: min(100%, 420px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  scroll-snap-align: start;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+}
+.focus-photos img:only-child {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  background: var(--color-surface-sunk);
+}
+.focus-footer {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0.6rem;
+}
+.focus-footer .btn {
+  width: 100%;
+  justify-content: center;
+}
+.more-tools {
+  margin-top: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.8rem;
+}
+.more-tools summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
 /* ── Quick capture (camera-first, one item at a time) ───── */
 .capture {
   display: flex;
