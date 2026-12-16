@@ -577,22 +577,32 @@ export default function Home() {
     let staged: ItemGroup | undefined;
     try {
       const options = await loadAccountOptions();
-      setGroups((prev) =>
-        prev.map((g) => {
-          if (
-            g.id !== groupId ||
-            g.status !== "done" ||
-            (g.postStatus && g.postStatus !== "idle")
-          )
-            return g;
-          const next = {
-            ...g,
-            shipping: applyShippingDefaults(g.shipping ?? {}, options),
-          };
-          staged = next;
-          return next;
-        }),
-      );
+      // React runs this updater right away only when nothing else is queued.
+      // With several captures in flight it runs at the next render, so wait
+      // for it instead of reading `staged` too early (which silently skipped
+      // the eBay draft for every item after the first).
+      staged = await new Promise<ItemGroup | undefined>((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), 10_000);
+        setGroups((prev) => {
+          let found: ItemGroup | undefined;
+          const out = prev.map((g) => {
+            if (
+              g.id !== groupId ||
+              g.status !== "done" ||
+              (g.postStatus && g.postStatus !== "idle")
+            )
+              return g;
+            found = {
+              ...g,
+              shipping: applyShippingDefaults(g.shipping ?? {}, options),
+            };
+            return found;
+          });
+          clearTimeout(timer);
+          resolve(found);
+          return out;
+        });
+      });
     } catch {
       return;
     }
