@@ -90,10 +90,8 @@ export function applySellerConditionRule(
     if (grade && NEW_GRADES.has(grade)) {
       listing.condition = DEFAULT_USED_GRADE;
       listing.title = stripNewClaims(listing.title);
-      listing.condition_notes = addNote(
-        listing.condition_notes,
-        "Listed as used because the seller notes do not say the item is new.",
-      );
+      // condition_notes is buyer-facing (eBay condition description), so the
+      // reason for the regrade is not written there.
     } else if (!grade) {
       listing.condition = DEFAULT_USED_GRADE;
     }
@@ -101,10 +99,6 @@ export function applySellerConditionRule(
   }
   if (grade && NEW_GRADES.has(grade)) return;
   listing.condition = newness === "other" ? "NEW_NO_TAGS" : "NEW_WITH_TAGS";
-  listing.condition_notes = addNote(
-    listing.condition_notes,
-    "Listed as new because the seller notes say the item is new.",
-  );
 }
 
 // Condition claims a used listing's title must not make.
@@ -125,7 +119,3 @@ export function stripNewClaims(title: string): string {
   return out || title;
 }
 
-function addNote(existing: string | undefined, note: string): string {
-  const e = (existing ?? "").trim();
-  return e ? `${e} ${note}` : note;
-}

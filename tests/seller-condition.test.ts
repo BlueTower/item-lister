@@ -52,7 +52,7 @@ describe("applySellerConditionRule", () => {
       const l = listing({ condition: grade });
       applySellerConditionRule(l, "");
       expect(l.condition).toBe("EXCELLENT");
-      expect(l.condition_notes).toContain("do not say the item is new");
+      expect(l.condition_notes).toBe("");
     }
   });
   it("lists as used when the notes don't say new", () => {
@@ -62,7 +62,8 @@ describe("applySellerConditionRule", () => {
     });
     applySellerConditionRule(l, "like new, tested works");
     expect(l.condition).toBe("EXCELLENT");
-    expect(l.condition_notes).toMatch(/^Tags on\. Listed as used/);
+    // Buyer-facing text: the regrade reason is not appended.
+    expect(l.condition_notes).toBe("Tags on.");
   });
   it("removes new claims from the title when it downgrades", () => {
     const l = listing({
@@ -101,7 +102,7 @@ describe("applySellerConditionRule", () => {
     const a = listing({ condition: "EXCELLENT" });
     applySellerConditionRule(a, "New");
     expect(a.condition).toBe("NEW_WITH_TAGS");
-    expect(a.condition_notes).toContain("notes say the item is new");
+    expect(a.condition_notes).toBe("");
     const b = listing({ condition: "GOOD" });
     applySellerConditionRule(b, "NWOT");
     expect(b.condition).toBe("NEW_NO_TAGS");
