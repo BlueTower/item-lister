@@ -164,6 +164,13 @@ export interface ItemGroup {
   soldResearch?: SoldResearch;
   soldStatus?: "loading" | "ready" | "unavailable";
   autoDraft?: boolean;
+  // "Save to product list": when it was first saved to the server list, and
+  // the permanent photo links stored with it (re-used while photos match).
+  savedAt?: number;
+  savedPhotoIds?: string[];
+  savedPhotoUrls?: string[];
+  saveStatus?: "saving" | "saved" | "error";
+  saveError?: string;
   // Unpublished eBay offer created by "Save as eBay draft".
   offerId?: string;
   // eBay posting state (Phase 2)

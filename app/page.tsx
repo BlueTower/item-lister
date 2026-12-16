@@ -52,6 +52,12 @@ import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
 import { CloudBatch } from "./CloudBatch";
 import { ListingsView } from "./ListingsView";
+import { SavedProducts } from "./SavedProducts";
+import {
+  groupFromSavedProduct,
+  toSavedProduct,
+  type SavedProduct,
+} from "@/lib/saved-products";
 import type {
   AnalyzeResponse,
   CompsSummary,
@@ -1259,6 +1265,117 @@ export default function Home() {
     }
   };
 
+  // ── Save to product list ────────────────────────────────
+  // Keeps a copy of one item on the server (Vercel Blob, behind the access
+  // code) so it can be opened again later from any device to review and fix.
+  const [showSaved, setShowSaved] = useState(false);
+  const uploadKeptPhotos = async (group: ItemGroup): Promise<string[]> => {
+    const ids = group.photoIds;
+    if (
+      group.savedPhotoIds?.join(",") === ids.join(",") &&
+      group.savedPhotoUrls?.length === ids.length
+    )
+      return [...group.savedPhotoUrls];
+    const images = await Promise.all(
+      ids.map(async (id) => {
+        const p = (await loadPhoto(id)) ?? photoMap.get(id);
+        if (!p) throw new Error("A photo for this item is missing from this device.");
+        return { mediaType: p.mediaType, data: p.uploadData ?? p.data };
+      }),
+    );
+    const urls: string[] = [];
+    for (const batch of chunkImagesForUpload(images)) {
+      for (let attempt = 0; ; attempt++) {
+        const res = await apiPost("/api/photos/host", {
+          sku: group.sku,
+          productId: group.id,
+          images: batch,
+          startIndex: urls.length,
+        });
+        if (attempt < 2 && TRANSIENT_STATUSES.has(res.status)) {
+          await sleep(res.status === 429 ? 65_000 : 5_000);
+          continue;
+        }
+        const d = (await readJson(res)) as {
+          ok?: boolean;
+          urls?: string[];
+          error?: string;
+        };
+        if (!d.ok || d.urls?.length !== batch.length)
+          throw new Error(d.error || "Could not upload photos.");
+        urls.push(...d.urls);
+        break;
+      }
+    }
+    return urls;
+  };
+  const saveToProductList = async (groupId: string) => {
+    const group = groupsRef.current.find((g) => g.id === groupId);
+    if (!group || group.saveStatus === "saving" || !group.photoIds.length)
+      return;
+    editGroup(groupId, { saveStatus: "saving", saveError: undefined });
+    try {
+      const urls = await uploadKeptPhotos(group);
+      // Read again: the seller may have edited the item during the upload.
+      const latest = groupsRef.current.find((g) => g.id === groupId) ?? group;
+      const product = toSavedProduct(
+        latest,
+        urls,
+        photoMap.get(latest.photoIds[0])?.previewUrl,
+      );
+      const res = await apiPost("/api/saved-products", {
+        action: "save",
+        product,
+      });
+      const d = (await readJson(res)) as {
+        ok?: boolean;
+        product?: SavedProduct;
+        error?: string;
+      };
+      if (!d.ok || !d.product)
+        throw new Error(d.error || "Could not save the product.");
+      editGroup(groupId, {
+        saveStatus: "saved",
+        savedAt: d.product.savedAt,
+        savedPhotoIds: group.photoIds,
+        savedPhotoUrls: urls,
+      });
+    } catch (e) {
+      editGroup(groupId, {
+        saveStatus: "error",
+        saveError: (e as Error).message,
+      });
+    }
+  };
+  // Brings a saved product back into this device's workspace for editing.
+  const openSavedProduct = async (product: SavedProduct) => {
+    if (groupsRef.current.some((g) => g.id === product.id)) {
+      setShowSaved(false);
+      setStep("listings");
+      return;
+    }
+    const loaded: Photo[] = [];
+    for (const [i, url] of product.photoUrls.entries()) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Could not load photo ${i + 1}.`);
+      const blob = await res.blob();
+      const file = new File([blob], `saved-${i + 1}.jpg`, {
+        type: blob.type || "image/jpeg",
+      });
+      const p: Photo = { id: newId(), ...(await resizeImage(file)) };
+      await savePhoto(p);
+      loaded.push(lightPhoto(p));
+    }
+    const group = groupFromSavedProduct(
+      product,
+      loaded.map((p) => p.id),
+    );
+    setPhotos((prev) => [...prev, ...loaded]);
+    setGroups((prev) => [...prev, ...withConditionDefaults([group])]);
+    setShowSaved(false);
+    setStep("listings");
+  };
+
   const usableGroups = useMemo(
     () => groups.filter((g) => g.photoIds.length > 0),
     [groups],
@@ -1332,7 +1449,25 @@ export default function Home() {
       <EbayConnect />
       <InstallPrompt />
 
-      {step === "capture" && (
+      {(step === "capture" || step === "listings" || showSaved) && (
+        <p className="capture-switch">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setShowSaved(!showSaved)}
+          >
+            {showSaved ? "← Back" : "⭐ Saved products"}
+          </button>
+        </p>
+      )}
+      {showSaved && (
+        <SavedProducts
+          openIds={new Set(groups.map((g) => g.id))}
+          onOpen={openSavedProduct}
+        />
+      )}
+
+      {!showSaved && step === "capture" && (
         <QuickCapture
           tray={trayPhotos}
           items={usableGroups}
@@ -1347,7 +1482,7 @@ export default function Home() {
         />
       )}
 
-      {step === "upload" && (
+      {!showSaved && step === "upload" && (
         <>
           <p className="capture-switch">
             <button
@@ -1537,7 +1672,7 @@ export default function Home() {
         </>
       )}
 
-      {(step === "review" || step === "listings") && (
+      {!showSaved && (step === "review" || step === "listings") && (
         <CloudBatch
           groups={usableGroups}
           photos={photos}
@@ -1545,7 +1680,7 @@ export default function Home() {
           onOpen={() => setStep("listings")}
         />
       )}
-      {step === "review" && (
+      {!showSaved && step === "review" && (
         <ReviewBoard
           groups={groups}
           orphanIds={orphanIds}
@@ -1561,7 +1696,7 @@ export default function Home() {
         />
       )}
 
-      {step === "listings" && (
+      {!showSaved && step === "listings" && (
         <p className="capture-switch">
           <button
             type="button"
@@ -1572,7 +1707,7 @@ export default function Home() {
           </button>
         </p>
       )}
-      {step === "listings" && (
+      {!showSaved && step === "listings" && (
         <ListingsView
           groups={usableGroups}
           photoById={photoById}
@@ -1606,6 +1741,7 @@ export default function Home() {
           }}
           onBack={() => setStep("review")}
           onExportEbayCsv={() => void exportEbayDraftCsv()}
+          onSaveProduct={(id) => void saveToProductList(id)}
           csvExport={csvExport}
         />
       )}

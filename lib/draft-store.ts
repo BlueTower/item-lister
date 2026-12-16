@@ -161,6 +161,7 @@ export async function loadDraft(
   d.groups = d.groups.map((g: ItemGroup) => ({
     ...g,
     status: g.status === "writing" ? "idle" : g.status,
+    saveStatus: g.saveStatus === "saving" ? undefined : g.saveStatus,
     postStatus: g.postStatus === "posting" ? "error" : g.postStatus,
     postError:
       g.postStatus === "posting"

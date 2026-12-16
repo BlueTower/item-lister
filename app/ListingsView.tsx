@@ -37,6 +37,7 @@ interface ListingsViewProps {
   onPause: () => void;
   onBack: () => void;
   onExportEbayCsv?: () => void;
+  onSaveProduct?: (groupId: string) => void;
   csvExport?: { busy: boolean; message?: string; error?: boolean } | null;
 }
 const editable = (g: ItemGroup) =>
@@ -60,6 +61,7 @@ export function ListingsView(props: ListingsViewProps) {
     queue,
     onExportEbayCsv,
     csvExport,
+    onSaveProduct,
   } = props;
   const [table, setTable] = useState(groups.length > 1);
   const [filter, setFilter] = useState("all");
@@ -166,6 +168,7 @@ export function ListingsView(props: ListingsViewProps) {
       onRetry={onRetry}
       onPost={onPost}
       onDraft={onDraft}
+      onSaveProduct={onSaveProduct}
     />
   );
   return (

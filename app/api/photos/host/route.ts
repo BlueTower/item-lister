@@ -3,6 +3,7 @@ import { put } from "@vercel/blob";
 import { withDeadline } from "@/lib/network";
 import { guardApiRequest } from "@/lib/api-guard";
 import { ALLOWED_MEDIA, MAX_IMAGE_BYTES } from "@/lib/images";
+import { SAVED_PHOTO_PREFIX, validProductId } from "@/lib/saved-products";
 
 // Hosts ONE small batch of photos on Vercel Blob and returns public HTTPS
 // links, for the eBay draft CSV (eBay copies each photo when the file is
@@ -25,6 +26,9 @@ interface HostBody {
   sku?: string;
   images?: { mediaType?: string; data?: string }[];
   startIndex?: number;
+  // Set for "Save to product list": photos are kept (no auto-delete) under
+  // that product, so the saved copy can be opened again any time.
+  productId?: string;
 }
 
 async function handle(req: NextRequest) {
@@ -70,6 +74,7 @@ async function handle(req: NextRequest) {
       { status: 400 },
     );
 
+  const keep = validProductId(body.productId);
   const startIndex =
     Number.isInteger(body.startIndex) && (body.startIndex as number) > 0
       ? (body.startIndex as number)
@@ -98,13 +103,15 @@ async function handle(req: NextRequest) {
     const urls = await Promise.all(
       buffers.map(async ({ buf, mediaType }, i) => {
         const blob = await put(
-          `ebay-drafts/${sku}/${startIndex + i + 1}.${EXT[mediaType]}`,
+          keep
+            ? `${SAVED_PHOTO_PREFIX}${body.productId}/${startIndex + i + 1}.${EXT[mediaType]}`
+            : `ebay-drafts/${sku}/${startIndex + i + 1}.${EXT[mediaType]}`,
           buf,
           {
             access: "public",
             addRandomSuffix: true,
             contentType: mediaType,
-            ttlDays: KEEP_DAYS,
+            ...(keep ? {} : { ttlDays: KEEP_DAYS }),
           },
         );
         return blob.url;
