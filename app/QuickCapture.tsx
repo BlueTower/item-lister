@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  ArrowRight,
+  Camera,
+  Flashlight,
+  Images,
+  RotateCw,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_ITEM_PHOTOS } from "@/lib/capture";
 import type { ItemGroup, Photo } from "@/lib/types";
@@ -18,7 +26,10 @@ type TrackCaps = MediaTrackCapabilities & {
   pointsOfInterest?: boolean;
 };
 
-function snapToRange(value: number, range: MediaSettingsRange): number | undefined {
+function snapToRange(
+  value: number,
+  range: MediaSettingsRange,
+): number | undefined {
   if (range.max === undefined || range.min === undefined) return undefined;
   const step = range.step && range.step > 0 ? range.step : 1;
   const clamped = Math.min(range.max, Math.max(range.min, value));
@@ -164,7 +175,9 @@ export function QuickCapture({
       }
       setCanTorch(Boolean(caps?.torch));
       setCanFocus(
-        Boolean(caps?.pointsOfInterest && caps.focusMode?.includes("single-shot")),
+        Boolean(
+          caps?.pointsOfInterest && caps.focusMode?.includes("single-shot"),
+        ),
       );
       video.srcObject = stream;
       await video.play().catch(() => {});
@@ -392,14 +405,14 @@ export function QuickCapture({
           className="btn btn-ghost"
           onClick={() => cameraAppRef.current?.click()}
         >
-          📷 Use camera app
+          <Camera /> Use camera app
         </button>
         <button
           type="button"
           className="btn btn-ghost"
           onClick={() => galleryRef.current?.click()}
         >
-          🖼️ Add from gallery
+          <Images /> Add from gallery
         </button>
         {camera === "unavailable" && (
           <button
@@ -407,7 +420,7 @@ export function QuickCapture({
             className="btn btn-ghost"
             onClick={() => void startCamera()}
           >
-            ↻ Try camera again
+            <RotateCw /> Try camera again
           </button>
         )}
         {canTorch && (
@@ -417,7 +430,7 @@ export function QuickCapture({
             aria-pressed={torchOn}
             onClick={() => void toggleTorch()}
           >
-            {torchOn ? "🔦 Light on" : "🔦 Light"}
+            <Flashlight /> {torchOn ? "Light on" : "Light"}
           </button>
         )}
         <input
@@ -461,7 +474,7 @@ export function QuickCapture({
                 aria-label="Remove photo"
                 onClick={() => onRemovePhoto(p.id)}
               >
-                ✕
+                <X />
               </button>
             </div>
           ))}
@@ -469,9 +482,7 @@ export function QuickCapture({
       )}
 
       <div className="field">
-        <label htmlFor="capture-notes">
-          Notes
-        </label>
+        <label htmlFor="capture-notes">Notes</label>
         <textarea
           id="capture-notes"
           rows={3}
@@ -535,7 +546,8 @@ export function QuickCapture({
             className="btn btn-ghost"
             onClick={onOpenListings}
           >
-            Review {items.length} listing{items.length === 1 ? "" : "s"} →
+            Review {items.length} listing{items.length === 1 ? "" : "s"}{" "}
+            <ArrowRight />
           </button>
         </div>
       )}

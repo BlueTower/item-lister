@@ -1,5 +1,6 @@
 "use client";
 
+import { ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { clearAccountOptions } from "@/lib/account-options-client";
 import { apiPost } from "@/lib/api-client";
@@ -128,11 +129,11 @@ export function EbayConnect() {
             onClick={startConnect}
             disabled={busy}
           >
-            Open eBay ↗
+            Open eBay <ExternalLink />
           </button>
           {authorizeUrl && (
             <a href={authorizeUrl} target="_blank" rel="noopener noreferrer">
-              Continue to eBay ↗
+              Continue to eBay <ExternalLink />
             </a>
           )}
           <div className="ebay-paste">

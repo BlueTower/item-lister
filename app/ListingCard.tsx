@@ -1,5 +1,17 @@
 "use client";
 
+import {
+  Check,
+  CircleCheck,
+  Copy,
+  ExternalLink,
+  FileText,
+  RotateCw,
+  Save,
+  Send,
+  Star,
+  TriangleAlert,
+} from "lucide-react";
 import { DraftControls } from "./DraftControls";
 import { SoldResearchPanel } from "./SoldResearch";
 import { draftIssues } from "@/lib/client-review";
@@ -52,7 +64,15 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         }
       }}
     >
-      {copied ? "✓ Copied" : `📋 Copy ${label}`}
+      {copied ? (
+        <>
+          <Check /> Copied
+        </>
+      ) : (
+        <>
+          <Copy /> Copy {label}
+        </>
+      )}
     </button>
   );
 }
@@ -131,7 +151,7 @@ export function ListingCard({
             {group.status === "done" &&
               (priceMissing ? (
                 <span style={{ color: "var(--color-danger)" }}>
-                  ⚠️ needs a price
+                  <TriangleAlert /> needs a price
                 </span>
               ) : (
                 <>
@@ -141,7 +161,7 @@ export function ListingCard({
               ))}
             {group.status === "error" && (
               <span style={{ color: "var(--color-danger)" }}>
-                ⚠️ {group.error || "Failed"}
+                <TriangleAlert /> {group.error || "Failed"}
               </span>
             )}
             {group.status === "idle" && "Waiting…"}
@@ -156,7 +176,7 @@ export function ListingCard({
               onRetry(group.id);
             }}
           >
-            ↻ Retry
+            <RotateCw /> Retry
           </button>
         ) : (
           <span className="chevron" aria-hidden="true">
@@ -318,16 +338,16 @@ export function ListingCard({
 
           {sizeMissing && (
             <p className="size-warning" role="alert">
-              ⚠️ No size found on the tag. eBay now blocks apparel listings
-              without a standard size — check the photos or measure the item,
-              then fill in Size above before posting.
+              <TriangleAlert /> No size found on the tag. eBay now blocks
+              apparel listings without a standard size — check the photos or
+              measure the item, then fill in Size above before posting.
             </p>
           )}
 
           {priceMissing && (
             <p className="size-warning" role="alert">
-              ⚠️ No price yet — the analysis couldn&rsquo;t estimate one for
-              this item. Set a price above before posting
+              <TriangleAlert /> No price yet — the analysis couldn&rsquo;t
+              estimate one for this item. Set a price above before posting
               {group.comps?.ok ? " (see the market check under Price)" : ""}.
             </p>
           )}
@@ -359,19 +379,23 @@ export function ListingCard({
                     <span className="spinner" aria-hidden="true" /> Saving…
                   </>
                 ) : group.savedAt ? (
-                  "⭐ Update saved product"
+                  <>
+                    <Star /> Update saved product
+                  </>
                 ) : (
-                  "⭐ Save to product list"
+                  <>
+                    <Star /> Save to product list
+                  </>
                 )}
               </button>
               {group.saveStatus === "saved" && (
                 <p className="post-result ok" role="status">
-                  ✓ Saved
+                  <Check /> Saved
                 </p>
               )}
               {group.saveStatus === "error" && group.saveError && (
                 <p className="post-result err" role="alert">
-                  ⚠️ {group.saveError}
+                  <TriangleAlert /> {group.saveError}
                 </p>
               )}
             </div>
@@ -388,7 +412,7 @@ export function ListingCard({
           {group.postStatus === "posted" ? (
             <>
               <p className="post-result ok">
-                ✅ Posted to eBay
+                <CircleCheck /> Posted to eBay
                 {group.listingId ? (
                   <>
                     {" "}
@@ -398,14 +422,14 @@ export function ListingCard({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      View listing ↗
+                      View listing <ExternalLink />
                     </a>
                   </>
                 ) : null}
               </p>
               {(group.postWarnings ?? []).map((w) => (
                 <p className="post-result warn" key={w}>
-                  ⚠️ {w}
+                  <TriangleAlert /> {w}
                 </p>
               ))}
             </>
@@ -413,9 +437,9 @@ export function ListingCard({
             <div className="post-row">
               {group.postStatus === "drafted" && (
                 <p className="post-result draft-saved">
-                  📝 Saved to your eBay account as a draft. It is not live.
-                  Edits you make here are sent to eBay when you save or publish
-                  again.
+                  <FileText /> Saved to your eBay account as a draft. It is not
+                  live. Edits you make here are sent to eBay when you save or
+                  publish again.
                 </p>
               )}
               {group.postStatus === "posting" ? (
@@ -435,9 +459,15 @@ export function ListingCard({
                     onClick={() => onDraft(group.id)}
                     disabled={draftIssues(group).length > 0}
                   >
-                    {group.postStatus === "drafted"
-                      ? "💾 Update eBay draft"
-                      : "💾 Save as eBay draft"}
+                    {group.postStatus === "drafted" ? (
+                      <>
+                        <Save /> Update eBay draft
+                      </>
+                    ) : (
+                      <>
+                        <Save /> Save as eBay draft
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -449,7 +479,7 @@ export function ListingCard({
                     onClick={() => onPost(group.id)}
                     disabled={draftIssues(group).length > 0}
                   >
-                    🚀 Post this to eBay (goes live)
+                    <Send /> Post this to eBay (goes live)
                   </button>
                 </>
               )}
@@ -459,7 +489,9 @@ export function ListingCard({
                 </p>
               )}
               {group.postStatus === "error" && group.postError && (
-                <p className="post-result err">⚠️ {group.postError}</p>
+                <p className="post-result err">
+                  <TriangleAlert /> {group.postError}
+                </p>
               )}
             </div>
           ) : (

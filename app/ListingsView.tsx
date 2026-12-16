@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, Download, Save, Send } from "lucide-react";
 import { useEffect, useRef, useState, Fragment } from "react";
 import { draftIssues } from "@/lib/client-review";
 import { ListingCard } from "./ListingCard";
@@ -208,48 +209,48 @@ export function ListingsView(props: ListingsViewProps) {
               ? `${issues(g).length} to fix`
               : "Ready";
   const viewToolbar = (
-      <div className="batch-toolbar">
-        <div className="view-switch" role="group" aria-label="View">
-          {(
-            [
-              ["focus", "One at a time"],
-              ["table", "Batch table"],
-              ["cards", "Detailed cards"],
-            ] as const
-          ).map(([v, label]) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setView(v)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <label>
-          Show{" "}
-          <select
-            aria-label="Show"
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setFocusIndex(0);
-              setPage(0);
-            }}
+    <div className="batch-toolbar">
+      <div className="view-switch" role="group" aria-label="View">
+        {(
+          [
+            ["focus", "One at a time"],
+            ["table", "Batch table"],
+            ["cards", "Detailed cards"],
+          ] as const
+        ).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => setView(v)}
           >
-            <option value="all">All items</option>
-            <option value="attention">Needs attention</option>
-            <option value="ready">Ready to post</option>
-            <option value="posted">Posted</option>
-          </select>
-        </label>
-        {remaining > 0 && (
-          <button type="button" disabled={active} onClick={props.onWriteAll}>
-            Write / retry {remaining} remaining
+            {label}
           </button>
-        )}
+        ))}
       </div>
+      <label>
+        Show{" "}
+        <select
+          aria-label="Show"
+          value={filter}
+          onChange={(e) => {
+            setFilter(e.target.value);
+            setFocusIndex(0);
+            setPage(0);
+          }}
+        >
+          <option value="all">All items</option>
+          <option value="attention">Needs attention</option>
+          <option value="ready">Ready to post</option>
+          <option value="posted">Posted</option>
+        </select>
+      </label>
+      {remaining > 0 && (
+        <button type="button" disabled={active} onClick={props.onWriteAll}>
+          Write / retry {remaining} remaining
+        </button>
+      )}
+    </div>
   );
   return (
     <section className="panel" aria-labelledby="listings-heading">
@@ -416,7 +417,7 @@ export function ListingsView(props: ListingsViewProps) {
               disabled={active}
               onClick={() => onDraftAll()}
             >
-              💾 Save {undrafted.length} as eBay drafts
+              <Save /> Save {undrafted.length} as eBay drafts
             </button>
           )}
           <button
@@ -427,7 +428,7 @@ export function ListingsView(props: ListingsViewProps) {
             disabled={active}
             onClick={() => onPostAll()}
           >
-            🚀 Post all {ready.length} to eBay
+            <Send /> Post all {ready.length} to eBay
           </button>
           {chosen.length > 0 && (
             <button
@@ -524,7 +525,7 @@ export function ListingsView(props: ListingsViewProps) {
                     disabled={!done || Boolean(csvExport?.busy)}
                     onClick={onExportEbayCsv}
                   >
-                    📤 Export eBay draft CSV ({done})
+                    <Download /> Export eBay draft CSV ({done})
                   </button>
                 )
               )}
@@ -715,7 +716,9 @@ export function ListingsView(props: ListingsViewProps) {
                     </tr>
                     {expanded === g.id && (
                       <tr>
-                        <td colSpan={7} className="cell-details">{card(g)}</td>
+                        <td colSpan={7} className="cell-details">
+                          {card(g)}
+                        </td>
                       </tr>
                     )}
                   </Fragment>
@@ -760,7 +763,7 @@ export function ListingsView(props: ListingsViewProps) {
           disabled={active}
           onClick={onBack}
         >
-          ← Back to items
+          <ArrowLeft /> Back to items
         </button>
         {onExportEbayCsv && (
           <button
@@ -775,7 +778,9 @@ export function ListingsView(props: ListingsViewProps) {
                 <span className="spinner" aria-hidden="true" /> Exporting…
               </>
             ) : (
-              <>📤 Export eBay draft CSV ({done})</>
+              <>
+                <Download /> Export eBay draft CSV ({done})
+              </>
             )}
           </button>
         )}

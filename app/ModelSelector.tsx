@@ -1,5 +1,6 @@
 "use client";
 
+import { Settings } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   getAnalysisEffort,
@@ -9,7 +10,11 @@ import {
   saveAnalysisModel,
   saveSortModel,
 } from "@/lib/model-preferences";
-import { resolveEffort, thinksByDefault, type ListingEffort } from "@/lib/models";
+import {
+  resolveEffort,
+  thinksByDefault,
+  type ListingEffort,
+} from "@/lib/models";
 import type { ModelOption } from "@/app/api/models/route";
 
 interface ModelsPayload {
@@ -36,11 +41,13 @@ export function ModelSelector() {
         setModels(data);
 
         const defaultSort =
-          data.sortModels.find((m) => m.isDefault)?.id ?? data.sortModels[0]?.id ?? "";
+          data.sortModels.find((m) => m.isDefault)?.id ??
+          data.sortModels[0]?.id ??
+          "";
         setSortModel(
           savedSort && data.sortModels.some((m) => m.id === savedSort)
             ? savedSort
-            : defaultSort
+            : defaultSort,
         );
 
         const defaultAnalysis =
@@ -48,9 +55,10 @@ export function ModelSelector() {
           data.analysisModels[0]?.id ??
           "";
         setAnalysisModel(
-          savedAnalysis && data.analysisModels.some((m) => m.id === savedAnalysis)
+          savedAnalysis &&
+            data.analysisModels.some((m) => m.id === savedAnalysis)
             ? savedAnalysis
-            : defaultAnalysis
+            : defaultAnalysis,
         );
       })
       .catch(() => {
@@ -76,8 +84,12 @@ export function ModelSelector() {
     saveAnalysisEffort(next);
   };
 
-  const sortDesc =models?.sortModels.find((m) => m.id === sortModel)?.description;
-  const analysisDesc = models?.analysisModels.find((m) => m.id === analysisModel)?.description;
+  const sortDesc = models?.sortModels.find(
+    (m) => m.id === sortModel,
+  )?.description;
+  const analysisDesc = models?.analysisModels.find(
+    (m) => m.id === analysisModel,
+  )?.description;
 
   return (
     <>
@@ -88,15 +100,19 @@ export function ModelSelector() {
         aria-expanded={open}
         aria-controls="model-settings-body"
       >
-        ⚙ Model Settings{" "}
+        <Settings /> Model Settings{" "}
         <span aria-hidden="true">{open ? "▲" : "▼"}</span>
       </button>
 
       {open && (
         <div id="model-settings-body" className="model-settings-body">
           {loadError && (
-            <p className="note note-error" style={{ margin: 0, gridColumn: "1 / -1" }}>
-              Couldn&rsquo;t load the model list — the app will use its defaults.
+            <p
+              className="note note-error"
+              style={{ margin: 0, gridColumn: "1 / -1" }}
+            >
+              Couldn&rsquo;t load the model list — the app will use its
+              defaults.
             </p>
           )}
 
@@ -121,7 +137,9 @@ export function ModelSelector() {
                 <option>Loading…</option>
               </select>
             )}
-            {sortDesc && <span className="field-hint model-hint">{sortDesc}</span>}
+            {sortDesc && (
+              <span className="field-hint model-hint">{sortDesc}</span>
+            )}
           </div>
 
           <div className="field">
@@ -145,7 +163,9 @@ export function ModelSelector() {
                 <option>Loading…</option>
               </select>
             )}
-            {analysisDesc && <span className="field-hint model-hint">{analysisDesc}</span>}
+            {analysisDesc && (
+              <span className="field-hint model-hint">{analysisDesc}</span>
+            )}
           </div>
 
           {thinksByDefault(analysisModel) && (
