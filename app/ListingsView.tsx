@@ -61,11 +61,12 @@ export function ListingsView(props: ListingsViewProps) {
     onExportEbayCsv,
     csvExport,
   } = props;
-  // Phones open one item at a time; wider screens keep the table (several
-  // items) or the detailed card (one item).
+  // Phones open one item at a time (big batches of more than a page keep the
+  // table); wider screens keep the table (several items) or the detailed card.
   const [view, setView] = useState<"focus" | "table" | "cards">(() =>
     typeof window !== "undefined" &&
-    window.matchMedia?.("(max-width: 760px)").matches
+    window.matchMedia?.("(max-width: 760px)").matches &&
+    groups.length <= 25
       ? "focus"
       : groups.length > 1
         ? "table"

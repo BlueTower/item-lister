@@ -177,17 +177,11 @@ export function ListingCard({
                 {titleLen}/{TITLE_LIMIT}
               </span>
             </label>
-            {/* A wrapping box so the whole title is readable on a phone;
-                eBay titles are one line, so line breaks are dropped. */}
-            <textarea
+            <input
+              type="text"
               className="title-input"
-              rows={2}
               value={listing.title}
-              onChange={(e) =>
-                onEdit(group.id, {
-                  title: e.target.value.replace(/[\r\n]+/g, " "),
-                })
-              }
+              onChange={(e) => onEdit(group.id, { title: e.target.value })}
             />
             <div className="copy-row">
               <CopyButton text={listing.title} label="title" />

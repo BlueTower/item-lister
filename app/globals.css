@@ -1464,11 +1464,11 @@ textarea {
 }
 
 @media (max-width: 560px) {
+  /* Show the whole title in the card header, since the title box is one
+     line and cuts it off on a phone. */
   .listing-card-title strong {
     white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    overflow: visible;
   }
   .listing-card-body {
     padding-left: 0.75rem;
@@ -1486,9 +1486,6 @@ textarea {
   .listing-card-body .meta-row .stat:has(input[id^="sku-"]) {
     grid-column: 1 / -1;
   }
-}
-.title-input {
-  resize: vertical;
 }
 
 /* ── One item at a time (default on phones) ─────────────── */
