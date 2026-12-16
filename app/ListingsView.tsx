@@ -414,8 +414,8 @@ export function ListingsView(props: ListingsViewProps) {
                   cover = photoById(g.photoIds[0]);
                 return (
                   <Fragment key={g.id}>
-                    <tr>
-                      <td>
+                    <tr className="batch-row">
+                      <td className="cell-photo" data-label="Photo">
                         <input
                           type="checkbox"
                           aria-label={`Select ${g.sku}`}
@@ -433,7 +433,7 @@ export function ListingsView(props: ListingsViewProps) {
                           />
                         )}
                       </td>
-                      <td>
+                      <td className="cell-title" data-label="Title / SKU">
                         {l ? (
                           <textarea
                             aria-label={`Title ${g.sku}`}
@@ -451,7 +451,7 @@ export function ListingsView(props: ListingsViewProps) {
                           {l ? ` · ${l.title.length}/80` : ""}
                         </small>
                       </td>
-                      <td>
+                      <td className="cell-size" data-label="Size">
                         <input
                           aria-label={`Size ${g.sku}`}
                           title={l?.size ?? ""}
@@ -471,7 +471,7 @@ export function ListingsView(props: ListingsViewProps) {
                           </small>
                         )}
                       </td>
-                      <td>
+                      <td className="cell-condition" data-label="Condition">
                         <select
                           aria-label={`Condition ${g.sku}`}
                           value={l?.ebay_condition ?? ""}
@@ -488,7 +488,7 @@ export function ListingsView(props: ListingsViewProps) {
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td className="cell-price" data-label="Price">
                         <input
                           aria-label={`Price ${g.sku}`}
                           inputMode="decimal"
@@ -504,7 +504,7 @@ export function ListingsView(props: ListingsViewProps) {
                             : "Unverified estimate"}
                         </small>
                       </td>
-                      <td>
+                      <td className="cell-shipping" data-label="Shipping">
                         <select
                           aria-label={`Shipping ${g.sku}`}
                           value={g.shipping?.fulfillmentPolicyId ?? ""}
@@ -526,7 +526,7 @@ export function ListingsView(props: ListingsViewProps) {
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td className="cell-status" data-label="Status">
                         <strong>
                           {g.postStatus === "posted"
                             ? "Posted to eBay"
@@ -565,7 +565,7 @@ export function ListingsView(props: ListingsViewProps) {
                     </tr>
                     {expanded === g.id && (
                       <tr>
-                        <td colSpan={7}>{card(g)}</td>
+                        <td colSpan={7} className="cell-details">{card(g)}</td>
                       </tr>
                     )}
                   </Fragment>

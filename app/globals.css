@@ -1367,6 +1367,125 @@ textarea {
   scroll-padding-inline: 1rem;
 }
 
+/* Phones: the batch table becomes a stack of cards, one per item, so every
+   field and the "Review details" button fit the screen without sideways
+   scrolling, and the opened listing uses the full screen width. */
+@media (max-width: 760px) {
+  .batch-table-scroll {
+    overflow-x: visible;
+  }
+  .batch-table {
+    min-width: 0;
+    table-layout: auto;
+  }
+  .batch-table colgroup,
+  .batch-table thead {
+    display: none;
+  }
+  .batch-table,
+  .batch-table tbody,
+  .batch-table tr,
+  .batch-table td {
+    display: block;
+    width: 100%;
+  }
+  .batch-table tr.batch-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem 0.75rem;
+    padding: 0.9rem 0;
+    border-top: 1px solid #cbd8d0;
+  }
+  .batch-table td {
+    padding: 0;
+    border-bottom: none;
+  }
+  .batch-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-faint);
+    margin-bottom: 0.25rem;
+  }
+  .batch-table td.cell-photo::before {
+    display: none;
+  }
+  .batch-table td.cell-photo {
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .batch-table td.cell-photo input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+  .batch-table td.cell-photo img {
+    margin-top: 0;
+  }
+  .batch-table td.cell-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .batch-table td.cell-title {
+    grid-column: 1 / -1;
+  }
+  .batch-table td.cell-status button {
+    width: 100%;
+    font-weight: 600;
+  }
+  .batch-table td.cell-details {
+    padding: 0 0 1rem;
+  }
+  .batch-table input:not([type="checkbox"]),
+  .batch-table select,
+  .batch-table textarea {
+    font-size: 16px;
+  }
+}
+
+/* A fieldset defaults to its content's min width; let the listing card body
+   shrink to the screen and wrap long text instead of running off the edge. */
+.listing-card,
+.listing-card-body {
+  min-width: 0;
+  min-inline-size: 0;
+}
+.listing-card-body {
+  overflow-wrap: anywhere;
+}
+.listing-card-body textarea,
+.listing-card-body input[type="text"],
+.listing-card-body select {
+  max-width: 100%;
+}
+
+@media (max-width: 560px) {
+  .listing-card-title strong {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .listing-card-body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+  .listing-card-body .meta-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .listing-card-body .stat {
+    padding: 0.6rem 0.7rem;
+  }
+}
+.title-input {
+  resize: vertical;
+}
+
 /* ── Quick capture (camera-first, one item at a time) ───── */
 .capture {
   display: flex;

@@ -128,6 +128,26 @@ for (const width of [1440, 1024])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/table-${width}.png`, fullPage: true });
   });
 
+test("on a phone the listings stack as cards and the opened listing fits the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedShoes(page);
+  const pageOverflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const scroll = page.locator(".batch-table-scroll");
+  expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  const review = page.getByRole("button", { name: "Review details" }).first();
+  const box = await review.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(412);
+  await review.click();
+  const card = await page.locator(".listing-card").first().boundingBox();
+  expect(card!.x).toBeGreaterThanOrEqual(0);
+  expect(card!.x + card!.width).toBeLessThanOrEqual(412);
+  expect(await pageOverflow()).toBeLessThanOrEqual(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-412.png`, fullPage: true });
+});
+
 test("editing the size updates US Shoe Size, converting EU to US", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedShoes(page);
