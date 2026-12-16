@@ -429,7 +429,7 @@ export function conditionCandidates(
 
 // Offline/static category resolution — used only when eBay's Taxonomy
 // suggestions are unavailable.
-function staticCategory(listing: ListingResult): string {
+export function staticCategory(listing: ListingResult): string {
   const explicit = (listing.category_id || "").toString().trim();
   const catKey = (listing.category || "other").toString();
   return explicit || CATEGORY_MAP[catKey] || CATEGORY_MAP.other;

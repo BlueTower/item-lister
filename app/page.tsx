@@ -35,6 +35,7 @@ import { resizeImage } from "@/lib/resize";
 import { syncShoeSizeSpecifics } from "@/lib/ebay/shoe-size";
 import { buildSku } from "@/lib/sku";
 import { chunkImagesForUpload } from "@/lib/uploadBatches";
+import { downloadFile } from "@/lib/export";
 import { MAX_ITEM_PHOTOS, trayPhotoIds } from "@/lib/capture";
 import { fetchSoldResearch } from "@/lib/sold-client";
 import { shouldAutoApply } from "@/lib/sold-pricing";
@@ -1156,6 +1157,108 @@ export default function Home() {
     }
   }
 
+  // ── eBay draft CSV (Seller Hub > Reports > Uploads) ─────
+  // Works without eBay API keys: photos go to Vercel Blob for public links,
+  // the server builds eBay's draft-listings file, and the seller uploads it
+  // on eBay themselves. Each row lands in eBay Drafts, unpublished.
+  const [csvExport, setCsvExport] = useState<{
+    busy: boolean;
+    message?: string;
+    error?: boolean;
+  } | null>(null);
+  const exportEbayDraftCsv = async () => {
+    const ready = groupsRef.current.filter(
+      (g) => g.status === "done" && g.listing && g.photoIds.length > 0,
+    );
+    if (!ready.length) return;
+    setCsvExport({ busy: true, message: "Preparing photos…" });
+    try {
+      const items: { sku: string; listing: ListingResult; photoUrls: string[] }[] =
+        [];
+      let n = 0;
+      for (const group of ready) {
+        n++;
+        // eBay takes 12 photos per listing from this file.
+        const ids = group.photoIds.slice(0, 12);
+        const fresh =
+          group.hostedPhotoIds?.join(",") === ids.join(",") &&
+          group.hostedPhotoUrls?.length === ids.length &&
+          Date.now() - (group.hostedAt ?? 0) < 20 * 86_400_000;
+        let urls = fresh ? [...(group.hostedPhotoUrls as string[])] : [];
+        if (!fresh) {
+          setCsvExport({
+            busy: true,
+            message: `Uploading photos for item ${n} of ${ready.length}…`,
+          });
+          const images = await Promise.all(
+            ids.map(async (id) => {
+              const p = (await loadPhoto(id)) ?? photoMap.get(id);
+              if (!p)
+                throw new Error(
+                  `A photo for ${group.sku} is missing from this device.`,
+                );
+              return { mediaType: p.mediaType, data: p.uploadData ?? p.data };
+            }),
+          );
+          let uploaded = 0;
+          for (const batch of chunkImagesForUpload(images)) {
+            for (let attempt = 0; ; attempt++) {
+              const res = await apiPost("/api/photos/host", {
+                sku: group.sku,
+                images: batch,
+                startIndex: uploaded,
+              });
+              if (attempt < 2 && TRANSIENT_STATUSES.has(res.status)) {
+                await sleep(res.status === 429 ? 65_000 : 5_000);
+                continue;
+              }
+              const d = (await readJson(res)) as {
+                ok?: boolean;
+                urls?: string[];
+                error?: string;
+              };
+              if (!d.ok || d.urls?.length !== batch.length)
+                throw new Error(d.error || "Could not upload photos.");
+              urls.push(...d.urls);
+              break;
+            }
+            uploaded += batch.length;
+          }
+          editGroup(group.id, {
+            hostedPhotoIds: ids,
+            hostedPhotoUrls: urls,
+            hostedAt: Date.now(),
+          });
+        }
+        items.push({
+          sku: group.sku,
+          listing: group.listing as ListingResult,
+          photoUrls: urls,
+        });
+      }
+      setCsvExport({ busy: true, message: "Building the eBay file…" });
+      const res = await apiPost("/api/ebay/draft-csv", { items });
+      const d = (await readJson(res)) as {
+        ok?: boolean;
+        csv?: string;
+        skipped?: string[];
+        error?: string;
+      };
+      if (!d.ok || !d.csv) throw new Error(d.error || "Could not build the file.");
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+      downloadFile(`ebay-drafts-${stamp}.csv`, d.csv, "text/csv");
+      const count = items.length - (d.skipped?.length ?? 0);
+      setCsvExport({
+        busy: false,
+        message: `Downloaded ${count} draft${count === 1 ? "" : "s"}. On eBay: Seller Hub > Reports > Uploads > Upload template, pick this file, then review each one in Drafts.${
+          d.skipped?.length ? ` Skipped: ${d.skipped.join(", ")}.` : ""
+        }`,
+      });
+    } catch (e) {
+      setCsvExport({ busy: false, message: (e as Error).message, error: true });
+    }
+  };
+
   const usableGroups = useMemo(
     () => groups.filter((g) => g.photoIds.length > 0),
     [groups],
@@ -1502,6 +1605,8 @@ export default function Home() {
             setQueue((q) => q && { ...q, paused: true });
           }}
           onBack={() => setStep("review")}
+          onExportEbayCsv={() => void exportEbayDraftCsv()}
+          csvExport={csvExport}
         />
       )}
 

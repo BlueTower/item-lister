@@ -36,6 +36,8 @@ interface ListingsViewProps {
     | null;
   onPause: () => void;
   onBack: () => void;
+  onExportEbayCsv?: () => void;
+  csvExport?: { busy: boolean; message?: string; error?: boolean } | null;
 }
 const editable = (g: ItemGroup) =>
   g.status === "done" &&
@@ -56,6 +58,8 @@ export function ListingsView(props: ListingsViewProps) {
     onDraftAll,
     onBack,
     queue,
+    onExportEbayCsv,
+    csvExport,
   } = props;
   const [table, setTable] = useState(groups.length > 1);
   const [filter, setFilter] = useState("all");
@@ -602,6 +606,23 @@ export function ListingsView(props: ListingsViewProps) {
         >
           ← Back to items
         </button>
+        {onExportEbayCsv && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!done || Boolean(csvExport?.busy)}
+            onClick={onExportEbayCsv}
+            title="A file for eBay Seller Hub > Reports > Uploads. Each item becomes an unpublished draft."
+          >
+            {csvExport?.busy ? (
+              <>
+                <span className="spinner" aria-hidden="true" /> Exporting…
+              </>
+            ) : (
+              <>📤 Export eBay draft CSV ({done})</>
+            )}
+          </button>
+        )}
         <button
           type="button"
           className="btn btn-ghost"
@@ -627,6 +648,15 @@ export function ListingsView(props: ListingsViewProps) {
           ⬇️ Download all ({done})
         </button>
       </div>
+      {csvExport?.message && (
+        <p
+          className={csvExport.error ? "note note-error" : "note"}
+          role={csvExport.error ? "alert" : "status"}
+          aria-live="polite"
+        >
+          {csvExport.message}
+        </p>
+      )}
       <p className="footnote">
         Ready means required fields are filled. Review accuracy before posting.
         Your usual defaults are applied automatically; change them for
