@@ -84,6 +84,18 @@ export interface SoldSource {
   condition?: string;
   // Only kept when the URL was actually returned by the web search.
   url?: string;
+  // For a bundle: which item in the listing this source prices, or "bundle"
+  // for a comp of the whole set.
+  item?: string;
+}
+// One item of a multi-item listing, priced on its own.
+export interface SoldComponent {
+  name: string;
+  soldCount: number;
+  askingCount: number;
+  low?: number;
+  high?: number;
+  recommended?: number;
 }
 export interface SoldResearch {
   ok: boolean;
@@ -101,6 +113,9 @@ export interface SoldResearch {
   // recommended with PRICE_MARKUP_PERCENT applied; absent when no markup.
   listPrice?: number;
   sources: SoldSource[];
+  // Present when the listing is a bundle: each item priced separately and
+  // recommended is their total.
+  components?: SoldComponent[];
   error?: string;
 }
 
