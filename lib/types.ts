@@ -149,6 +149,11 @@ export interface ItemGroup {
   shipping?: Partial<ShippingSelection>;
   imageUrls?: string[];
   uploadedPhotoIds?: string[];
+  // Public Vercel Blob links for the eBay draft CSV (photos auto-delete after
+  // 30 days), and which photos / when they were hosted.
+  hostedPhotoUrls?: string[];
+  hostedPhotoIds?: string[];
+  hostedAt?: number;
   publicationAttemptSku?: string;
   evidencePhotoIds?: string[];
   // Market price check (fetched right after the listing is written)
