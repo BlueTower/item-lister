@@ -65,6 +65,18 @@ export function SoldResearchPanel({ group: g, onGroupEdit, onEdit }: Props) {
               </>
             )}
           </p>
+          {r.components && r.components.length > 0 && (
+            <p className="sold-summary">
+              Bundle, priced item by item:{" "}
+              {r.components
+                .map((c) => `${c.name} ${money(c.recommended)}`)
+                .join(" + ")}
+              {` = ${money(r.recommended)}`}
+              {r.components.some((c) => c.soldCount + c.askingCount === 0)
+                ? ". No comparable listings were found for at least one item, so check that price yourself."
+                : ""}
+            </p>
+          )}
           {r.summary && <p className="sold-summary">{r.summary}</p>}
           {r.soldCount === 0 && (
             <p className="sold-summary">

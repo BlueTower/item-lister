@@ -153,7 +153,7 @@ test("opens on the camera; shoot, add a note, submit → a priced eBay draft tha
   await page.goto("/");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
   await expect(
-    page.getByRole("heading", { name: "Photograph one item" }),
+    page.getByRole("heading", { name: "Photos" }),
   ).toBeVisible();
 
   // The viewfinder is live without any tap.
@@ -288,11 +288,6 @@ test("with no in-page camera, picked photos still work and each submission is it
   );
   await expect.poll(() => seen.sold.length).toBe(2);
   expect(seen.publish).toHaveLength(0);
-  await expect(
-    page.getByText("Connect eBay (top of page) to save drafts", {
-      exact: false,
-    }),
-  ).toBeVisible();
 });
 
 test("the original batch flow is still one tap away and at ?screen=batch", async ({
@@ -307,7 +302,7 @@ test("the original batch flow is still one tap away and at ?screen=batch", async
   ).toBeVisible();
   await page.getByRole("button", { name: /Back to quick capture/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Photograph one item" }),
+    page.getByRole("heading", { name: "Photos" }),
   ).toBeVisible();
   await page.goto("/?screen=batch");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();

@@ -37,6 +37,7 @@ interface ListingsViewProps {
   onPause: () => void;
   onBack: () => void;
   onExportEbayCsv?: () => void;
+  onSaveProduct?: (groupId: string) => void;
   csvExport?: { busy: boolean; message?: string; error?: boolean } | null;
 }
 const editable = (g: ItemGroup) =>
@@ -60,8 +61,23 @@ export function ListingsView(props: ListingsViewProps) {
     queue,
     onExportEbayCsv,
     csvExport,
+    onSaveProduct,
   } = props;
-  const [table, setTable] = useState(groups.length > 1);
+  // Phones open one item at a time (big batches of more than a page keep the
+  // table); wider screens keep the table (several items) or the detailed card.
+  const [view, setView] = useState<"focus" | "table" | "cards">(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(max-width: 760px)").matches &&
+    groups.length <= 25
+      ? "focus"
+      : groups.length > 1
+        ? "table"
+        : "cards",
+  );
+  const table = view === "table";
+  const focus = view === "focus";
+  const [focusIndex, setFocusIndex] = useState(0);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -166,21 +182,51 @@ export function ListingsView(props: ListingsViewProps) {
       onRetry={onRetry}
       onPost={onPost}
       onDraft={onDraft}
+      onSaveProduct={onSaveProduct}
     />
   );
-  return (
-    <section className="panel" aria-labelledby="listings-heading">
-      <div className="result-head">
-        <h3 id="listings-heading">Your listings</h3>
-        <span className="badge">
-          {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
-          {drafted} saved as eBay drafts · {posted} posted
-        </span>
-      </div>
+  const focusAt = Math.min(focusIndex, Math.max(0, visible.length - 1));
+  const current: ItemGroup | undefined = visible[focusAt];
+  const go = (step: number) => {
+    const next = Math.max(0, Math.min(visible.length - 1, focusAt + step));
+    if (next === focusAt) return;
+    setFocusIndex(next);
+    document
+      .querySelector(".focus-view")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const focusStatus = (g: ItemGroup) =>
+    g.postStatus === "posted"
+      ? "Posted to eBay"
+      : g.status === "writing"
+        ? "Writing…"
+        : g.status === "error"
+          ? "Failed, retry"
+          : g.status !== "done"
+            ? "Waiting"
+            : issues(g).length
+              ? `${issues(g).length} to fix`
+              : "Ready";
+  const viewToolbar = (
       <div className="batch-toolbar">
-        <button type="button" onClick={() => setTable(!table)}>
-          {table ? "Detailed cards" : "Batch table"}
-        </button>
+        <div className="view-switch" role="group" aria-label="View">
+          {(
+            [
+              ["focus", "One at a time"],
+              ["table", "Batch table"],
+              ["cards", "Detailed cards"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <label>
           Show{" "}
           <select
@@ -188,6 +234,7 @@ export function ListingsView(props: ListingsViewProps) {
             value={filter}
             onChange={(e) => {
               setFilter(e.target.value);
+              setFocusIndex(0);
               setPage(0);
             }}
           >
@@ -203,6 +250,17 @@ export function ListingsView(props: ListingsViewProps) {
           </button>
         )}
       </div>
+  );
+  return (
+    <section className="panel" aria-labelledby="listings-heading">
+      <div className="result-head">
+        <h3 id="listings-heading">Your listings</h3>
+        <span className="badge">
+          {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
+          {drafted} saved as eBay drafts · {posted} posted
+        </span>
+      </div>
+      {!focus && viewToolbar}
       {queue && (
         <div className="batch-progress" aria-live="polite">
           <span>
@@ -383,7 +441,99 @@ export function ListingsView(props: ListingsViewProps) {
           )}
         </div>
       )}
-      {table ? (
+      {focus ? (
+        current ? (
+          <div
+            className="focus-view"
+            onTouchStart={(e) => {
+              const t = e.target as HTMLElement;
+              swipe.current = t.closest(
+                "input, textarea, select, .focus-photos, details",
+              )
+                ? null
+                : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }}
+            onTouchEnd={(e) => {
+              const start = swipe.current;
+              swipe.current = null;
+              if (!start) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              const dy = e.changedTouches[0].clientY - start.y;
+              if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
+              go(dx < 0 ? 1 : -1);
+            }}
+          >
+            <div className="focus-nav">
+              <button
+                type="button"
+                aria-label="Previous item"
+                disabled={focusAt === 0}
+                onClick={() => go(-1)}
+              >
+                ‹
+              </button>
+              <span className="focus-count">
+                <strong>
+                  {focusAt + 1} of {visible.length}
+                </strong>
+                <small>{focusStatus(current)}</small>
+              </span>
+              <button
+                type="button"
+                aria-label="Next item"
+                disabled={focusAt >= visible.length - 1}
+                onClick={() => go(1)}
+              >
+                ›
+              </button>
+            </div>
+            {current.photoIds.length > 0 && (
+              <div className="focus-photos">
+                {current.photoIds.map((id) => {
+                  const ph = photoById(id);
+                  return ph ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={id} src={ph.previewUrl} alt={current.name} />
+                  ) : null;
+                })}
+              </div>
+            )}
+            {card(current)}
+            <div className="focus-footer">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={focusAt === 0}
+                onClick={() => go(-1)}
+              >
+                ‹ Previous
+              </button>
+              {focusAt < visible.length - 1 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => go(1)}
+                >
+                  Next item ›
+                </button>
+              ) : (
+                onExportEbayCsv && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!done || Boolean(csvExport?.busy)}
+                    onClick={onExportEbayCsv}
+                  >
+                    📤 Export eBay draft CSV ({done})
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="board-empty">No items match this filter.</p>
+        )
+      ) : table ? (
         <div className="batch-table-scroll">
           <table className="batch-table">
             <colgroup>
@@ -414,8 +564,8 @@ export function ListingsView(props: ListingsViewProps) {
                   cover = photoById(g.photoIds[0]);
                 return (
                   <Fragment key={g.id}>
-                    <tr>
-                      <td>
+                    <tr className="batch-row">
+                      <td className="cell-photo" data-label="Photo">
                         <input
                           type="checkbox"
                           aria-label={`Select ${g.sku}`}
@@ -433,7 +583,7 @@ export function ListingsView(props: ListingsViewProps) {
                           />
                         )}
                       </td>
-                      <td>
+                      <td className="cell-title" data-label="Title / SKU">
                         {l ? (
                           <textarea
                             aria-label={`Title ${g.sku}`}
@@ -451,7 +601,7 @@ export function ListingsView(props: ListingsViewProps) {
                           {l ? ` · ${l.title.length}/80` : ""}
                         </small>
                       </td>
-                      <td>
+                      <td className="cell-size" data-label="Size">
                         <input
                           aria-label={`Size ${g.sku}`}
                           title={l?.size ?? ""}
@@ -471,7 +621,7 @@ export function ListingsView(props: ListingsViewProps) {
                           </small>
                         )}
                       </td>
-                      <td>
+                      <td className="cell-condition" data-label="Condition">
                         <select
                           aria-label={`Condition ${g.sku}`}
                           value={l?.ebay_condition ?? ""}
@@ -488,7 +638,7 @@ export function ListingsView(props: ListingsViewProps) {
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td className="cell-price" data-label="Price">
                         <input
                           aria-label={`Price ${g.sku}`}
                           inputMode="decimal"
@@ -504,7 +654,7 @@ export function ListingsView(props: ListingsViewProps) {
                             : "Unverified estimate"}
                         </small>
                       </td>
-                      <td>
+                      <td className="cell-shipping" data-label="Shipping">
                         <select
                           aria-label={`Shipping ${g.sku}`}
                           value={g.shipping?.fulfillmentPolicyId ?? ""}
@@ -526,7 +676,7 @@ export function ListingsView(props: ListingsViewProps) {
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td className="cell-status" data-label="Status">
                         <strong>
                           {g.postStatus === "posted"
                             ? "Posted to eBay"
@@ -565,7 +715,7 @@ export function ListingsView(props: ListingsViewProps) {
                     </tr>
                     {expanded === g.id && (
                       <tr>
-                        <td colSpan={7}>{card(g)}</td>
+                        <td colSpan={7} className="cell-details">{card(g)}</td>
                       </tr>
                     )}
                   </Fragment>
@@ -577,7 +727,13 @@ export function ListingsView(props: ListingsViewProps) {
       ) : (
         <div className="listing-list">{rows.map(card)}</div>
       )}
-      <div className="batch-toolbar">
+      {focus && (
+        <details className="more-tools">
+          <summary>More options: view and filter</summary>
+          {viewToolbar}
+        </details>
+      )}
+      <div className="batch-toolbar" hidden={focus}>
         <button
           type="button"
           disabled={currentPage === 0}
