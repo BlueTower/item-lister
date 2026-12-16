@@ -203,8 +203,8 @@ test("save a listing to the product list, then find it under Saved products", as
   await expect(page.getByText("Ready to review")).toBeVisible();
   await page.getByRole("button", { name: /Review 1 listing/ }).click();
 
-  await page.getByRole("button", { name: "⭐ Save to product list" }).click();
-  await expect(page.getByText("✓ Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Save to product list" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   expect(seen.hosted).toHaveLength(1);
   expect(seen.hosted[0].productId).toBeTruthy();
   expect(seen.saved).toHaveLength(1);
@@ -215,11 +215,11 @@ test("save a listing to the product list, then find it under Saved products", as
   expect(seen.saved[0].thumb).toMatch(/^data:image\//);
 
   // Saving again reuses the stored photos.
-  await page.getByRole("button", { name: "⭐ Update saved product" }).click();
+  await page.getByRole("button", { name: "Update saved product" }).click();
   await expect.poll(() => seen.saved.length).toBe(2);
   expect(seen.hosted).toHaveLength(1);
 
-  await page.getByRole("button", { name: "⭐ Saved products" }).click();
+  await page.getByRole("button", { name: "Saved products" }).click();
   await expect(page.getByRole("heading", { name: "Saved products" })).toBeVisible();
   await expect(page.getByText("Canon EOS Rebel T5 #1")).toBeVisible();
   await expect(page.getByText("Note: Lens has dust")).toBeVisible();
@@ -250,16 +250,16 @@ test("open a saved product on another device to review and fix it", async ({
   await mockSaved(page, seen, [product]);
   await page.goto("/");
   await expect(page.getByText("Restoring saved work…")).toBeHidden();
-  await page.getByRole("button", { name: "⭐ Saved products" }).click();
+  await page.getByRole("button", { name: "Saved products" }).click();
   await expect(page.getByText("Pyrex mixing bowl 2.5 qt")).toBeVisible();
   await expect(page.getByText(/\$24\.50 · 2 photos/)).toBeVisible();
   await page.getByRole("button", { name: "Open to review" }).click();
   await expect(page.getByRole("heading", { name: "Your listings" })).toBeVisible();
   await expect(page.locator('input[value="Pyrex mixing bowl 2.5 qt"]').first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "⭐ Update saved product" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Update saved product" })).toBeVisible();
 
   // Removing takes two taps.
-  await page.getByRole("button", { name: "⭐ Saved products" }).click();
+  await page.getByRole("button", { name: "Saved products" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Tap again to remove" }).click();
   await expect(page.getByText("Nothing saved yet.")).toBeVisible();

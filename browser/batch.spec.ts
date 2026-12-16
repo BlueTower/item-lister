@@ -114,7 +114,7 @@ for (const count of [10, 25, 100])
     const optionsCalls = await seed(page, count);
     await expect(
       page.getByRole("button", {
-        name: `🚀 Post all ${count} to eBay`,
+        name: `Post all ${count} to eBay`,
         exact: true,
       }),
     ).toBeEnabled();
@@ -177,7 +177,7 @@ for (const count of [10, 25, 100])
     });
     await page
       .getByRole("button", {
-        name: `🚀 Post all ${count} to eBay`,
+        name: `Post all ${count} to eBay`,
         exact: true,
       })
       .click();

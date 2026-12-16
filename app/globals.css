@@ -1834,3 +1834,11 @@ textarea {
 .save-product-row {
   margin: 0.5rem 0;
 }
+
+/* Lucide icons: sized to the text around them. */
+svg.lucide {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.2em;
+  flex-shrink: 0;
+}

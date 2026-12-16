@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -49,7 +50,7 @@ export function InstallPrompt() {
         aria-label="Dismiss install hint"
         onClick={() => setHidden(true)}
       >
-        ✕
+        <X />
       </button>
     </p>
   );

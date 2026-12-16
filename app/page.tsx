@@ -1,6 +1,14 @@
 "use client";
 
 import {
+  ArrowLeft,
+  Camera,
+  Shuffle,
+  Star,
+  WandSparkles,
+  X,
+} from "lucide-react";
+import {
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -308,7 +316,9 @@ export default function Home() {
     const onFocus = () => void sync(true);
     const onConn = () => void sync(true);
     const onStatus = (e: Event) =>
-      setEbayConnected(Boolean((e as CustomEvent<{ connected: boolean }>).detail?.connected));
+      setEbayConnected(
+        Boolean((e as CustomEvent<{ connected: boolean }>).detail?.connected),
+      );
     window.addEventListener("focus", onFocus);
     window.addEventListener("ebay-connection-changed", onConn);
     window.addEventListener("ebay-status", onStatus);
@@ -960,7 +970,9 @@ export default function Home() {
             if (!Array.isArray(d.urls) || d.urls.length !== batch.length)
               throw new Error(
                 `Some selected photos failed to upload. Nothing was published.${
-                  d.errors?.length ? ` ${d.errors.join(" ")}` : " Retry the upload."
+                  d.errors?.length
+                    ? ` ${d.errors.join(" ")}`
+                    : " Retry the upload."
                 }`,
               );
             imageUrls.push(...d.urls);
@@ -1122,9 +1134,10 @@ export default function Home() {
     const acquire = async () => {
       if (gone || document.hidden) return;
       try {
-        lock = (await (navigator as WakeLockNavigator).wakeLock?.request(
-          "screen",
-        )) ?? null;
+        lock =
+          (await (navigator as WakeLockNavigator).wakeLock?.request(
+            "screen",
+          )) ?? null;
       } catch {
         lock = null;
       }
@@ -1189,8 +1202,11 @@ export default function Home() {
     if (!ready.length) return;
     setCsvExport({ busy: true, message: "Preparing photos…" });
     try {
-      const items: { sku: string; listing: ListingResult; photoUrls: string[] }[] =
-        [];
+      const items: {
+        sku: string;
+        listing: ListingResult;
+        photoUrls: string[];
+      }[] = [];
       let n = 0;
       for (const group of ready) {
         n++;
@@ -1260,7 +1276,8 @@ export default function Home() {
         skipped?: string[];
         error?: string;
       };
-      if (!d.ok || !d.csv) throw new Error(d.error || "Could not build the file.");
+      if (!d.ok || !d.csv)
+        throw new Error(d.error || "Could not build the file.");
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
       downloadFile(`ebay-drafts-${stamp}.csv`, d.csv, "text/csv");
       const count = items.length - (d.skipped?.length ?? 0);
@@ -1289,7 +1306,8 @@ export default function Home() {
     const images = await Promise.all(
       ids.map(async (id) => {
         const p = (await loadPhoto(id)) ?? photoMap.get(id);
-        if (!p) throw new Error("A photo for this item is missing from this device.");
+        if (!p)
+          throw new Error("A photo for this item is missing from this device.");
         return { mediaType: p.mediaType, data: p.uploadData ?? p.data };
       }),
     );
@@ -1461,7 +1479,7 @@ export default function Home() {
       {saveBar}
       <header className="masthead">
         <span className="logo-mark" aria-hidden="true">
-          🪄
+          <WandSparkles />
         </span>
         <div>
           <h1>Listing Writer</h1>
@@ -1494,7 +1512,15 @@ export default function Home() {
             className="btn btn-ghost"
             onClick={() => setShowSaved(!showSaved)}
           >
-            {showSaved ? "← Back" : "⭐ Saved products"}
+            {showSaved ? (
+              <>
+                <ArrowLeft /> Back
+              </>
+            ) : (
+              <>
+                <Star /> Saved products
+              </>
+            )}
           </button>
         </p>
       )}
@@ -1534,14 +1560,14 @@ export default function Home() {
               className="comps-use"
               onClick={() => setStep("capture")}
             >
-              ← Back to quick capture (one item at a time)
+              <ArrowLeft /> Back to quick capture (one item at a time)
             </button>
           </p>
           {groups.length > 0 && (
             <p className="note" role="note">
               You already have {groups.length} item
-              {groups.length === 1 ? "" : "s"} in progress. Sorting here regroups
-              every photo and replaces those items.
+              {groups.length === 1 ? "" : "s"} in progress. Sorting here
+              regroups every photo and replaces those items.
             </p>
           )}
           <section className="hero">
@@ -1609,7 +1635,7 @@ export default function Home() {
               onDrop={onDrop}
             >
               <span className="icon" aria-hidden="true">
-                📸
+                <Camera />
               </span>
               <strong>Tap to choose photos, or drag them all here</strong>
               <span>
@@ -1638,7 +1664,7 @@ export default function Home() {
                       aria-label="Remove photo"
                       onClick={() => removePhoto(p.id)}
                     >
-                      ✕
+                      <X />
                     </button>
                   </div>
                 ))}
@@ -1690,7 +1716,9 @@ export default function Home() {
                     {photos.length} photos…
                   </>
                 ) : (
-                  <>🔀 Sort {photos.length || ""} photos into items</>
+                  <>
+                    <Shuffle /> Sort {photos.length || ""} photos into items
+                  </>
                 )}
               </button>
             </div>
@@ -1747,7 +1775,7 @@ export default function Home() {
             className="btn btn-ghost"
             onClick={() => setStep("capture")}
           >
-            📷 Capture another item
+            <Camera /> Capture another item
           </button>
         </p>
       )}
@@ -1789,7 +1817,6 @@ export default function Home() {
           csvExport={csvExport}
         />
       )}
-
     </main>
   );
 }

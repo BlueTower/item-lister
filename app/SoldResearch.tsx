@@ -1,5 +1,6 @@
 "use client";
 
+import { ExternalLink, RotateCw, Search } from "lucide-react";
 import { useState } from "react";
 import { fetchSoldResearch } from "@/lib/sold-client";
 import type { ItemGroup, ListingResult } from "@/lib/types";
@@ -97,7 +98,7 @@ export function SoldResearchPanel({ group: g, onGroupEdit, onEdit }: Props) {
                     {" · "}
                     {s.url ? (
                       <a href={s.url} target="_blank" rel="noopener noreferrer">
-                        {s.title} ↗
+                        {s.title} <ExternalLink />
                       </a>
                     ) : (
                       s.title
@@ -122,7 +123,15 @@ export function SoldResearchPanel({ group: g, onGroupEdit, onEdit }: Props) {
       )}
       {!loading && (
         <button type="button" className="btn-ghost" onClick={() => void run()}>
-          {r ? "↻ Re-check sold prices" : "🔎 Look up sold prices"}
+          {r ? (
+            <>
+              <RotateCw /> Re-check sold prices
+            </>
+          ) : (
+            <>
+              <Search /> Look up sold prices
+            </>
+          )}
         </button>
       )}
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, PenLine, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import type { ItemGroup, Photo } from "@/lib/types";
 
@@ -140,7 +141,8 @@ function PhotoGrid({
             draggable: group.photoIds.length > 1,
             isCover: i === 0,
             dragging: dragIndex === i,
-            dropTarget: overIndex === i && dragIndex !== null && dragIndex !== i,
+            dropTarget:
+              overIndex === i && dragIndex !== null && dragIndex !== i,
             onDragStart: (e) => {
               setDragIndex(i);
               e.dataTransfer.effectAllowed = "move";
@@ -241,8 +243,12 @@ export function ReviewBoard({
       {orphanIds.length > 0 && (
         <article className="board-item needs-review">
           <header className="board-item-head">
-            <strong>⚠️ Needs review ({orphanIds.length})</strong>
-            <span style={{ fontSize: "0.82rem", color: "var(--color-ink-faint)" }}>
+            <strong>
+              <TriangleAlert /> Needs review ({orphanIds.length})
+            </strong>
+            <span
+              style={{ fontSize: "0.82rem", color: "var(--color-ink-faint)" }}
+            >
               These didn&rsquo;t clearly belong to one item — assign each below.
             </span>
           </header>
@@ -263,7 +269,7 @@ export function ReviewBoard({
 
       <div className="result-actions">
         <button type="button" className="btn btn-ghost" onClick={onBack}>
-          ← Back to photos
+          <ArrowLeft /> Back to photos
         </button>
         <button type="button" className="btn btn-ghost" onClick={onAddGroup}>
           ＋ New item
@@ -274,7 +280,7 @@ export function ReviewBoard({
           onClick={onWriteAll}
           disabled={usableGroups.length === 0}
         >
-          ✍️ Write {usableGroups.length} listing
+          <PenLine /> Write {usableGroups.length} listing
           {usableGroups.length === 1 ? "" : "s"}
         </button>
       </div>
