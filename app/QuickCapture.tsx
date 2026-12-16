@@ -58,7 +58,6 @@ interface QuickCaptureProps {
   items: ItemGroup[];
   importProgress: string;
   error: string | null;
-  ebayConnected: boolean;
   onAddFiles: (files: File[]) => Promise<void>;
   onRemovePhoto: (id: string) => void;
   onSubmit: (notes: string) => void;
@@ -89,7 +88,6 @@ export function QuickCapture({
   items,
   importProgress,
   error,
-  ebayConnected,
   onAddFiles,
   onRemovePhoto,
   onSubmit,
@@ -339,8 +337,19 @@ export function QuickCapture({
 
   return (
     <section className="panel capture" aria-labelledby="capture-heading">
-      <h2 id="capture-heading" className="section-label">
-        Photograph one item
+      {/* Named for screen readers only: the screen opens on the camera. */}
+      <h2
+        id="capture-heading"
+        style={{
+          position: "absolute",
+          width: 1,
+          height: 1,
+          overflow: "hidden",
+          clip: "rect(0 0 0 0)",
+          whiteSpace: "nowrap",
+        }}
+      >
+        Photos
       </h2>
 
       <div
@@ -437,7 +446,7 @@ export function QuickCapture({
 
       <p className="capture-count" aria-live="polite">
         {count === 0
-          ? "No photos yet. The first photo becomes the cover."
+          ? "No photos yet"
           : `${tray.length} photo${tray.length === 1 ? "" : "s"} for this item${pending ? ` · preparing ${pending} more…` : ""}`}
       </p>
 
@@ -461,12 +470,7 @@ export function QuickCapture({
 
       <div className="field">
         <label htmlFor="capture-notes">
-          Notes{" "}
-          <span
-            style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}
-          >
-            (optional: condition, tested or not, what&rsquo;s included)
-          </span>
+          Notes
         </label>
         <textarea
           id="capture-notes"
@@ -479,7 +483,6 @@ export function QuickCapture({
           spellCheck={false}
           autoCapitalize="sentences"
           value={notes}
-          placeholder="e.g. Works, tested. Small crack top corner. Includes charger and battery."
           onChange={(e) => setNotes(e.target.value)}
         />
       </div>
@@ -515,12 +518,6 @@ export function QuickCapture({
           )}
         </button>
       </div>
-      <p className="field-hint">
-        Submitting writes the listing, looks up recent sold prices and
-        {ebayConnected
-          ? " saves it to your eBay account as a draft. Nothing goes live until you publish it."
-          : " keeps it here as a draft. Connect eBay (top of page) to save drafts to your account."}
-      </p>
 
       {recent.length > 0 && (
         <div className="capture-recent">

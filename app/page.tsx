@@ -1293,6 +1293,39 @@ export default function Home() {
     captureQueueRef.current?.enqueue(id);
   };
 
+  const saveBar = (
+    <div className="save-bar">
+      <p role="status">{saveStatus}</p>
+      {hasWork && (
+        <button
+          type="button"
+          className="btn btn-ghost danger"
+          onClick={startNewBatch}
+          disabled={busy}
+          title={busy ? "Wait for writing or posting to finish" : undefined}
+        >
+          Start new batch
+        </button>
+      )}
+    </div>
+  );
+  const pageChrome = (
+    <>
+      {saveBar}
+      <header className="masthead">
+        <span className="logo-mark" aria-hidden="true">
+          🪄
+        </span>
+        <div>
+          <h1>Listing Writer</h1>
+          <p>Photograph an item · add a note · get a priced eBay draft.</p>
+        </div>
+      </header>
+      <EbayConnect />
+      <InstallPrompt />
+    </>
+  );
+
   if (!restored) return <main className="wrap">Restoring saved work…</main>;
   if (readOnly)
     return (
@@ -1303,34 +1336,9 @@ export default function Home() {
     );
   return (
     <main className={step === "listings" ? "wrap wrap-wide" : "wrap"}>
-      <div className="save-bar">
-        <p role="status">{saveStatus}</p>
-        {hasWork && (
-          <button
-            type="button"
-            className="btn btn-ghost danger"
-            onClick={startNewBatch}
-            disabled={busy}
-            title={busy ? "Wait for writing or posting to finish" : undefined}
-          >
-            Start new batch
-          </button>
-        )}
-      </div>
-      <header className="masthead">
-        <span className="logo-mark" aria-hidden="true">
-          🪄
-        </span>
-        <div>
-          <h1>Listing Writer</h1>
-          <p>
-            Photograph an item · add a note · get a priced eBay draft.
-          </p>
-        </div>
-      </header>
-
-      <EbayConnect />
-      <InstallPrompt />
+      {/* The capture screen opens straight on the camera; the save status,
+          batch reset and account controls sit below it instead. */}
+      {step !== "capture" && pageChrome}
 
       {step === "capture" && (
         <QuickCapture
@@ -1338,13 +1346,19 @@ export default function Home() {
           items={usableGroups}
           importProgress={importProgress}
           error={error}
-          ebayConnected={ebayConnected}
           onAddFiles={(files) => addFilesRef.current(files)}
           onRemovePhoto={removePhoto}
           onSubmit={submitCapture}
           onOpenListings={() => setStep("listings")}
           onBatchMode={() => setStep("upload")}
         />
+      )}
+      {step === "capture" && (
+        <>
+          {saveBar}
+          <EbayConnect />
+          <InstallPrompt />
+        </>
       )}
 
       {step === "upload" && (
