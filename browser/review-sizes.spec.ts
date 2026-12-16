@@ -128,24 +128,37 @@ for (const width of [1440, 1024])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/table-${width}.png`, fullPage: true });
   });
 
-test("on a phone the listings stack as cards and the opened listing fits the screen", async ({
+test("on a phone listings open one item at a time and fit the screen", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await seedShoes(page);
   const pageOverflow = () =>
     page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const count = page.locator(".focus-count strong");
+  await expect(count).toHaveText(/^1 of \d+$/);
+  const fits = async () => {
+    const card = await page.locator(".listing-card").first().boundingBox();
+    expect(card!.x).toBeGreaterThanOrEqual(0);
+    expect(card!.x + card!.width).toBeLessThanOrEqual(412);
+    expect(await pageOverflow()).toBeLessThanOrEqual(0);
+  };
+  await fits();
+  await expect(page.locator(".title-input")).toHaveCount(1);
+  await page.getByRole("button", { name: "Next item", exact: true }).click();
+  await expect(count).toHaveText(/^2 of \d+$/);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-focus.png`, fullPage: true });
+
+  // The batch table is still one tap away and stacks as cards on a phone.
+  await page.getByText("More options: view and filter").click();
+  await page.getByRole("button", { name: "Batch table" }).click();
   const scroll = page.locator(".batch-table-scroll");
   expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   const review = page.getByRole("button", { name: "Review details" }).first();
   const box = await review.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(412);
   await review.click();
-  const card = await page.locator(".listing-card").first().boundingBox();
-  expect(card!.x).toBeGreaterThanOrEqual(0);
-  expect(card!.x + card!.width).toBeLessThanOrEqual(412);
-  expect(await pageOverflow()).toBeLessThanOrEqual(0);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/phone-412.png`, fullPage: true });
+  await fits();
 });
 
 test("editing the size updates US Shoe Size, converting EU to US", async ({ page }) => {
