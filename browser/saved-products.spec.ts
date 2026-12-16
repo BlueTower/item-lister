@@ -204,7 +204,7 @@ test("save a listing to the product list, then find it under Saved products", as
   await page.getByRole("button", { name: /Review 1 listing/ }).click();
 
   await page.getByRole("button", { name: "⭐ Save to product list" }).click();
-  await expect(page.getByText("Saved. Open it any time")).toBeVisible();
+  await expect(page.getByText("✓ Saved")).toBeVisible();
   expect(seen.hosted).toHaveLength(1);
   expect(seen.hosted[0].productId).toBeTruthy();
   expect(seen.saved).toHaveLength(1);

@@ -353,7 +353,6 @@ export function ListingCard({
                 className="btn btn-ghost"
                 disabled={group.saveStatus === "saving"}
                 onClick={() => onSaveProduct(group.id)}
-                title="Keeps a copy on the server so you can open it later from any device to review and fix."
               >
                 {group.saveStatus === "saving" ? (
                   <>
@@ -367,7 +366,7 @@ export function ListingCard({
               </button>
               {group.saveStatus === "saved" && (
                 <p className="post-result ok" role="status">
-                  Saved. Open it any time from ⭐ Saved products.
+                  ✓ Saved
                 </p>
               )}
               {group.saveStatus === "error" && group.saveError && (

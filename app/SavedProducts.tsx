@@ -100,10 +100,7 @@ export function SavedProducts({ openIds, onOpen }: SavedProductsProps) {
           <span className="spinner" aria-hidden="true" /> Loading…
         </p>
       ) : products.length === 0 ? (
-        <p className="note">
-          Nothing saved yet. On any listing, tap ⭐ Save to product list to keep
-          it here and open it later from your phone or computer.
-        </p>
+        <p className="note">Nothing saved yet.</p>
       ) : (
         <ul className="saved-list">
           {products.map((p) => (
