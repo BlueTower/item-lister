@@ -126,7 +126,7 @@ export function ListingsView(props: ListingsViewProps) {
     }
   }, [groups, options]);
   const issues = (g: ItemGroup) => {
-    const result = draftIssues(g);
+    const result = draftIssues(g, !ebayConnected);
     if (groups.some((other) => other.id !== g.id && other.sku === g.sku))
       result.push("Another item has this SKU.");
     return result;
@@ -261,10 +261,12 @@ export function ListingsView(props: ListingsViewProps) {
     <section className="panel" aria-labelledby="listings-heading">
       <div className="result-head">
         <h3 id="listings-heading">Your listings</h3>
-        <span className="badge">
-          {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
-          {drafted} saved as eBay drafts · {posted} posted
-        </span>
+        {ebayConnected && (
+          <span className="badge">
+            {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
+            {drafted} saved as eBay drafts · {posted} posted
+          </span>
+        )}
       </div>
       {!focus && viewToolbar}
       {queue && (
@@ -825,11 +827,13 @@ export function ListingsView(props: ListingsViewProps) {
           {csvExport.message}
         </p>
       )}
-      <p className="footnote">
-        Ready means required fields are filled. Review accuracy before posting.
-        Your usual defaults are applied automatically; change them for
-        exceptions.
-      </p>
+      {ebayConnected && (
+        <p className="footnote">
+          Ready means required fields are filled. Review accuracy before
+          posting. Your usual defaults are applied automatically; change them
+          for exceptions.
+        </p>
+      )}
     </section>
   );
 }

@@ -48,6 +48,7 @@ import { MAX_ITEM_PHOTOS, trayPhotoIds } from "@/lib/capture";
 import { fetchSoldResearch } from "@/lib/sold-client";
 import { shouldAutoApply } from "@/lib/sold-pricing";
 import { loadAccountOptions } from "@/lib/account-options-client";
+import { shippingMethod } from "@/lib/categories";
 import { fetchEbayStatus } from "@/lib/ebay-status-client";
 import {
   applyShippingDefaults,
@@ -687,8 +688,19 @@ export default function Home() {
         // aspect schema — so start it in parallel with /api/ebay/prepare.
         const soldDone = fetchSoldResearch(data.listing, group.sellerNotes);
         // Resolve final category/schema before review, never during publication.
+        // Both eBay lookups need an API connection; without one the item goes
+        // out in the draft CSV and is ready as soon as it is written.
         let researchListing = data.listing;
-        try {
+        const useEbayApi = (await fetchEbayStatus()).connected;
+        if (!useEbayApi)
+          setGroups((prev) =>
+            prev.map((g) =>
+              g.id === groupId
+                ? { ...g, status: "done", compsStatus: undefined }
+                : g,
+            ),
+          );
+        else try {
           const pr = await apiPost("/api/ebay/prepare", {
             listing: data.listing,
             images: imgs,
@@ -727,6 +739,7 @@ export default function Home() {
         // Market price check — advisory and best-effort, so it runs in the
         // background and silently stays hidden if it can't answer.
         const compsDone = (async () => {
+          if (!useEbayApi) return;
           try {
             const res = await apiPost("/api/ebay/comps", {
               listing: researchListing,
@@ -1282,10 +1295,22 @@ export default function Home() {
         throw new Error(d.error || "Could not build the file.");
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
       downloadFile(`ebay-drafts-${stamp}.csv`, d.csv, "text/csv");
+      // eBay's draft upload has no shipping column, so name what to set there.
+      const mediaMail = items
+        .filter(
+          (i) =>
+            shippingMethod(i.listing.category) &&
+            !d.skipped?.includes(i.sku),
+        )
+        .map((i) => i.sku);
       const count = items.length - (d.skipped?.length ?? 0);
       setCsvExport({
         busy: false,
-        message: `Downloaded ${count} draft${count === 1 ? "" : "s"}. On eBay: Seller Hub > Reports > Uploads > Upload template, pick this file, then review each one in Drafts.${
+        message: `Downloaded ${count} draft${count === 1 ? "" : "s"}. Upload at Seller Hub > Reports > Uploads.${
+          mediaMail.length
+            ? ` Set USPS Media Mail on: ${mediaMail.join(", ")}.`
+            : ""
+        }${
           d.skipped?.length ? ` Skipped: ${d.skipped.join(", ")}.` : ""
         }`,
       });

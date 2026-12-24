@@ -38,77 +38,15 @@ import {
   realBrand,
 } from "./identifiers";
 import { parseMeasurements } from "@/lib/measurements";
-import { APPAREL_CATEGORIES, PANTS_CATEGORIES } from "@/lib/categories";
+import {
+  APPAREL_CATEGORIES,
+  PANTS_CATEGORIES,
+  staticCategory,
+} from "@/lib/categories";
+export { staticCategory };
 import type { ListingResult } from "@/lib/types";
 
 // ── Constants (from the Python script) ───────────────────────────────────────
-
-const CATEGORY_MAP: Record<string, string> = {
-  womens_top: "15724",
-  womens_dress: "63861",
-  womens_skirt: "11554",
-  womens_pants: "57988",
-  womens_coat: "57990",
-  womens_sweater: "63864",
-  womens_jeans: "11554",
-  womens_clothing: "15724",
-  womens_shoes: "3034",
-  mens_top: "57991",
-  mens_pants: "57989",
-  mens_coat: "57988",
-  mens_sweater: "11484",
-  mens_jeans: "11483",
-  mens_clothing: "1059",
-  mens_shoes: "93427",
-  handbag: "169291",
-  wallet: "2996",
-  jewelry: "281",
-  scarf: "45238",
-  belt: "2996",
-  sunglasses: "79720",
-  hat: "52382",
-  accessory: "4250",
-  doll: "22733",
-  collectible: "1463",
-  collector_plate: "1467",
-  toy: "2550",
-  home_decor: "10033",
-  book: "267",
-  knife: "7313",
-  sporting_goods: "159044",
-  electronics: "293",
-  camera: "625",
-  audio: "293",
-  video_game: "139973",
-  media: "11232",
-  vinyl_record: "176985",
-  cd: "176984",
-  dvd_bluray: "617",
-  musical_instrument: "619",
-  kitchenware: "20625",
-  glassware: "50693",
-  pottery_ceramics: "24",
-  art: "550",
-  craft: "14339",
-  tool: "631",
-  automotive: "6028",
-  office: "25298",
-  health_beauty: "26395",
-  small_appliance: "20667",
-  lighting: "20697",
-  linens: "20444",
-  holiday: "16086",
-  board_game: "233",
-  puzzle: "2613",
-  plush: "2624",
-  action_figure: "246",
-  trading_card: "183050",
-  sports_memorabilia: "64482",
-  coin: "11116",
-  stamp: "260",
-  ephemera: "165800",
-  other: "99",
-};
 
 // NOTE: category fallbacks used to be a static list of unrelated collectible
 // leaves (dolls, plush, puzzles…) tried blindly whenever eBay rejected the
@@ -425,14 +363,6 @@ export function conditionCandidates(
     if (en && !out.includes(en)) out.push(en);
   }
   return out;
-}
-
-// Offline/static category resolution — used only when eBay's Taxonomy
-// suggestions are unavailable.
-export function staticCategory(listing: ListingResult): string {
-  const explicit = (listing.category_id || "").toString().trim();
-  const catKey = (listing.category || "other").toString();
-  return explicit || CATEGORY_MAP[catKey] || CATEGORY_MAP.other;
 }
 
 // First clean value of a possibly-compound field ("Cotton / Poly" → "Cotton").

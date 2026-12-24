@@ -1,3 +1,4 @@
+import { isClothing } from "./categories";
 // Listing-analysis prompts ported verbatim from ebay_lister_v2_robust.py so the
 // web app writes listings exactly the way the original script did.
 
@@ -73,7 +74,7 @@ Use category_hint to target the exact medium, such as 'signed watercolor paintin
 Do not invent an artist name. Use Unknown if no signature or label is visible.`,
   media: `\n\nPROFILE: MEDIA
 Prioritize media identifiers and edition details. Capture title, author/artist/band/game name, publisher/label/studio, format, ISBN/UPC/EAN, release year, edition, language, genre, platform, region code, rating, disc count, record speed/size, case type, included manuals/inserts, and condition.
-For books, include binding, dust jacket, printing/edition if visible, ISBN, author, publisher, and publication year.
+For books, include binding, dust jacket, printing/edition if visible, ISBN, author, publisher, and publication year. Name the specifics exactly Author, Book Title, Language, Publisher, Publication Year, Format, Genre, Topic and ISBN.
 For video games/software, include platform, region, rating, publisher, manual/case status, and any visible product codes.
 For records/CDs/DVDs, include format, artist, title, label/studio, catalog number, barcode, and media/sleeve condition.`,
   collectibles: `\n\nPROFILE: COLLECTIBLES
@@ -102,17 +103,6 @@ Return structured JSON. Specifics are an array of {name,value,photoIndices,basis
 const UNIFIED_PROFILE_ADDON =
   "\n\nCATEGORY-SPECIFIC PROFILES — identify which single profile below best fits this item and apply ONLY that profile's rules:" +
   Object.values(PROFILE_PROMPT_ADDONS).join("");
-
-const CLOTHING_CATEGORIES = new Set([
-  "handbag",
-  "wallet",
-  "jewelry",
-  "scarf",
-  "belt",
-  "sunglasses",
-  "hat",
-  "accessory",
-]);
 
 const MEDIA_CATEGORIES = new Set([
   "book",
@@ -144,8 +134,7 @@ export function profileForCategory(
   category: string | undefined,
 ): Exclude<ItemProfile, "auto"> {
   const c = String(category ?? "").trim().toLowerCase();
-  if (c.startsWith("womens_") || c.startsWith("mens_") || CLOTHING_CATEGORIES.has(c))
-    return "clothing";
+  if (isClothing(c)) return "clothing";
   if (c === "art") return "art";
   if (MEDIA_CATEGORIES.has(c)) return "media";
   if (COLLECTIBLE_CATEGORIES.has(c)) return "collectibles";

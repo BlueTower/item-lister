@@ -12,17 +12,16 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { SIZE_REQUIRED_CATEGORIES } from "@/lib/categories";
+import {
+  conditionGrade,
+  conditionOptions,
+  SIZE_REQUIRED_CATEGORIES,
+} from "@/lib/categories";
 import type { QueueProgress } from "@/lib/batch-queue";
 import { downloadFile, listingsToCsv, listingsToJson } from "@/lib/export";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
 import { DraftControls } from "./DraftControls";
-import {
-  CONDITIONS,
-  CopyButton,
-  formatPrice,
-  priceToInput,
-} from "./ListingCard";
+import { CopyButton, formatPrice, priceToInput } from "./ListingCard";
 import { SoldResearchPanel } from "./SoldResearch";
 
 const TITLE_LIMIT = 80;
@@ -163,6 +162,8 @@ function Editor({
     );
 
   const id = group.id;
+  const conditions = conditionOptions(l.category);
+  const grade = conditionGrade(l.category, l.condition);
   const showSize = needsSize(l) || Boolean(l.size);
   return (
     <section className="split-editor" aria-label="Item">
@@ -240,18 +241,15 @@ function Editor({
           <label className="split-field">
             Condition
             <select
-              value={l.condition ?? "GOOD"}
+              value={grade}
               onChange={(e) =>
                 onEdit(id, { condition: e.target.value, ebay_condition: "" })
               }
             >
-              {l.condition &&
-                !CONDITIONS.some((c) => c.value === l.condition) && (
-                  <option value={l.condition}>
-                    {l.condition.replace(/_/g, " ")}
-                  </option>
-                )}
-              {CONDITIONS.map((c) => (
+              {!conditions.some((c) => c.value === grade) && (
+                <option value={grade}>{grade.replace(/_/g, " ")}</option>
+              )}
+              {conditions.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
                 </option>
@@ -334,6 +332,7 @@ function Editor({
               </button>
             </div>
             <DraftControls
+              ebayConnected={false}
               group={group}
               photoById={photoById}
               onGroupEdit={onGroupEdit}

@@ -1,3 +1,4 @@
+import { conditionGrade, isClothing, isGradedMedia } from "@/lib/categories";
 import type { ListingResult } from "@/lib/types";
 
 // eBay Seller Hub "draft listings" bulk-upload file (Seller Hub > Reports >
@@ -50,16 +51,31 @@ function cell(value: unknown): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function row(values: unknown[]): string {
+function row(values: unknown[], width: number): string {
   const padded = [...values];
-  while (padded.length < EBAY_DRAFT_HEADER.length) padded.push("");
+  while (padded.length < width) padded.push("");
   return padded.map(cell).join(",");
 }
 
 // Numeric eBay condition ID from the listing's condition grade. Only IDs that
 // almost every category accepts: any used grade maps to 3000 ("Used" /
-// "Pre-owned"), which the seller can refine on the draft.
+// "Pre-owned"), which the seller can refine on the draft. Books, music, movies
+// and games have their own scale with no "Used".
+const MEDIA_CONDITION_IDS: Record<string, string> = {
+  NEW_WITH_TAGS: "1000",
+  NEW_NO_TAGS: "2750",
+  VERY_GOOD: "4000",
+  GOOD: "5000",
+  FAIR: "6000",
+};
 export function conditionIdFor(listing: ListingResult): string {
+  if (isGradedMedia(listing.category))
+    // Blank (the seller picks on the draft) when the scale has no match.
+    return (
+      MEDIA_CONDITION_IDS[
+        conditionGrade(listing.category, listing.condition)
+      ] ?? ""
+    );
   const c = `${listing.ebay_condition || ""} ${listing.condition || ""}`
     .toUpperCase()
     .replace(/['’]/g, "")
@@ -67,14 +83,18 @@ export function conditionIdFor(listing: ListingResult): string {
   if (/FOR_PARTS|NOT_WORKING/.test(c)) return "7000";
   if (/NEW_WITH_DEFECTS/.test(c)) return "1750";
   if (/NEW_(NO|WITHOUT)_(TAGS|BOX)|NEW_OTHER|OPEN_BOX/.test(c)) return "1500";
-  if (/(^|_)(NEW|NWT|NEW_WITH_TAGS|NEW_WITH_BOX)(_|$)/.test(c) && !/LIKE_NEW/.test(c))
+  if (
+    /(^|_)(NEW|NWT|NEW_WITH_TAGS|NEW_WITH_BOX)(_|$)/.test(c) &&
+    !/LIKE_NEW/.test(c)
+  )
     return "1000";
   return "3000";
 }
 
 function priceFor(listing: ListingResult): string {
   const raw = listing.suggested_price;
-  const n = typeof raw === "string" ? parseFloat(raw.replace(/[^0-9.]/g, "")) : raw;
+  const n =
+    typeof raw === "string" ? parseFloat(raw.replace(/[^0-9.]/g, "")) : raw;
   return n === undefined || !Number.isFinite(n) || n <= 0 ? "" : n.toFixed(2);
 }
 
@@ -101,6 +121,46 @@ function brandFor(listing: ListingResult): string {
   return /^(unbranded|unknown|n\/?a|none|see )/i.test(b) ? "" : b;
 }
 
+// eBay caps a specific's value at 65 characters.
+const MAX_SPECIFIC = 65;
+
+// Item specifics as { name: value }, minus the ones with their own column.
+export function specificsFor(listing: ListingResult): Record<string, string> {
+  const out: Record<string, string> = {};
+  const clothing = isClothing(listing.category);
+  const add = (rawName: string, rawValue: unknown) => {
+    let name = rawName.replace(/[*\r\n]/g, "").trim();
+    if (listing.category === "book" && /^title$/i.test(name))
+      name = "Book Title";
+    const value = String(rawValue ?? "")
+      .split("|")
+      .map((v) => v.trim().slice(0, MAX_SPECIFIC).trim())
+      .filter(Boolean)
+      .join("|");
+    if (!name || !value || name.startsWith("---")) return;
+    if (/^(brand|upc|condition)$/i.test(name)) return;
+    if (!clothing && /^(department|size type)$/i.test(name)) return;
+    if (Object.keys(out).some((k) => k.toLowerCase() === name.toLowerCase()))
+      return;
+    out[name] = value;
+  };
+  for (const [k, v] of Object.entries(listing.item_specifics ?? {})) add(k, v);
+  if (clothing) {
+    if (!out["US Shoe Size"]) add("Size", listing.size);
+    if (listing.category?.startsWith("womens_")) add("Department", "Women");
+    if (listing.category?.startsWith("mens_")) add("Department", "Men");
+  }
+  const color = listing.color;
+  add("Color", Array.isArray(color) ? color.join("|") : color);
+  add("Material", listing.material);
+  return out;
+}
+
+function upcFor(listing: ListingResult): string {
+  const digits = (listing.item_specifics?.UPC ?? "").replace(/[\s-]/g, "");
+  return /^\d{12}$/.test(digits) ? digits : "";
+}
+
 // Only https URLs ending in an image extension; eBay rejects anything else.
 export function cleanPhotoUrls(urls: string[]): string[] {
   return urls
@@ -109,25 +169,43 @@ export function cleanPhotoUrls(urls: string[]): string[] {
 }
 
 export function buildEbayDraftCsv(items: DraftCsvItem[]): string {
-  const lines = INFO_ROWS.map(row);
-  lines.push(EBAY_DRAFT_HEADER.map(cell).join(","));
-  for (const item of items) {
+  const specifics = items.map((i) => specificsFor(i.listing));
+  // Same specific in different letter case shares one column.
+  const names = new Map<string, string>();
+  for (const s of specifics)
+    for (const k of Object.keys(s))
+      if (!names.has(k.toLowerCase())) names.set(k.toLowerCase(), k);
+  const columns = [...names.keys()];
+  const header = [
+    ...EBAY_DRAFT_HEADER,
+    ...columns.map((k) => `C:${names.get(k)}`),
+  ];
+  const lines = INFO_ROWS.map((r) => row(r, header.length));
+  lines.push(row(header, header.length));
+  for (const [i, item] of items.entries()) {
     const l = item.listing;
+    const own = new Map(
+      Object.entries(specifics[i]).map(([k, v]) => [k.toLowerCase(), v]),
+    );
     lines.push(
-      row([
-        "Draft",
-        item.sku.slice(0, 50),
-        item.categoryId,
-        (l.title || "").slice(0, 80),
-        "",
-        priceFor(l),
-        1,
-        cleanPhotoUrls(item.photoUrls).join("|"),
-        conditionIdFor(l),
-        descriptionHtml(l),
-        "FixedPrice",
-        brandFor(l),
-      ]),
+      row(
+        [
+          "Draft",
+          item.sku.slice(0, 50),
+          item.categoryId,
+          (l.title || "").slice(0, 80),
+          upcFor(l),
+          priceFor(l),
+          1,
+          cleanPhotoUrls(item.photoUrls).join("|"),
+          conditionIdFor(l),
+          descriptionHtml(l),
+          "FixedPrice",
+          brandFor(l),
+          ...columns.map((k) => own.get(k) ?? ""),
+        ],
+        header.length,
+      ),
     );
   }
   // UTF-8 is declared in the Action header (CC=UTF-8). No BOM, so the first
