@@ -126,7 +126,7 @@ export function ListingsView(props: ListingsViewProps) {
     }
   }, [groups, options]);
   const issues = (g: ItemGroup) => {
-    const result = draftIssues(g);
+    const result = draftIssues(g, !ebayConnected);
     if (groups.some((other) => other.id !== g.id && other.sku === g.sku))
       result.push("Another item has this SKU.");
     return result;

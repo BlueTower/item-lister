@@ -16,22 +16,14 @@ import { DraftControls } from "./DraftControls";
 import { SoldResearchPanel } from "./SoldResearch";
 import { draftIssues } from "@/lib/client-review";
 import { useEffect, useMemo, useState } from "react";
-import { SIZE_REQUIRED_CATEGORIES } from "@/lib/categories";
+import {
+  conditionGrade,
+  conditionOptions,
+  SIZE_REQUIRED_CATEGORIES,
+} from "@/lib/categories";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
 
 const TITLE_LIMIT = 80;
-
-// eBay's pre-owned condition tiers, matching the values the model returns.
-const CONDITIONS: { value: string; label: string }[] = [
-  { value: "NEW_WITH_TAGS", label: "New with tags" },
-  { value: "NEW_NO_TAGS", label: "New without tags" },
-  { value: "NEW_WITH_DEFECTS", label: "New with defects" },
-  { value: "EXCELLENT", label: "Pre-owned · Excellent" },
-  { value: "VERY_GOOD", label: "Pre-owned · Very good" },
-  { value: "GOOD", label: "Pre-owned · Good" },
-  { value: "FAIR", label: "Pre-owned · Fair" },
-  { value: "FOR_PARTS_OR_NOT_WORKING", label: "For parts / not working" },
-];
 
 function formatPrice(value: ListingResult["suggested_price"]): string {
   const n = typeof value === "string" ? parseFloat(value) : value;
@@ -105,6 +97,9 @@ export function ListingCard({
   const [open, setOpen] = useState(true);
   const listing = group.listing;
   const cover = photoById(group.photoIds[0]);
+  const issues = draftIssues(group, !ebayConnected);
+  const conditions = conditionOptions(listing?.category);
+  const grade = conditionGrade(listing?.category, listing?.condition);
 
   const specifics = useMemo(() => {
     const entries = Object.entries(listing?.item_specifics ?? {});
@@ -156,7 +151,7 @@ export function ListingCard({
               ) : (
                 <>
                   {formatPrice(listing?.suggested_price)} ·{" "}
-                  {draftIssues(group).length ? "needs review" : "ready"}
+                  {issues.length ? "needs review" : "ready"}
                 </>
               ))}
             {group.status === "error" && (
@@ -278,7 +273,7 @@ export function ListingCard({
               </label>
               <select
                 id={`cond-${group.id}`}
-                value={listing.condition ?? "GOOD"}
+                value={grade}
                 onChange={(e) =>
                   onEdit(group.id, {
                     condition: e.target.value,
@@ -287,13 +282,10 @@ export function ListingCard({
                 }
               >
                 {/* Keep an unexpected model value selectable rather than losing it. */}
-                {listing.condition &&
-                  !CONDITIONS.some((c) => c.value === listing.condition) && (
-                    <option value={listing.condition}>
-                      {listing.condition.replace(/_/g, " ")}
-                    </option>
-                  )}
-                {CONDITIONS.map((c) => (
+                {!conditions.some((c) => c.value === grade) && (
+                  <option value={grade}>{grade.replace(/_/g, " ")}</option>
+                )}
+                {conditions.map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}
                   </option>
@@ -404,6 +396,7 @@ export function ListingCard({
             Re-analyze selected photos (replaces this draft)
           </button>
           <DraftControls
+            ebayConnected={ebayConnected}
             group={group}
             photoById={photoById}
             onGroupEdit={onGroupEdit}
@@ -457,7 +450,7 @@ export function ListingCard({
                         : "btn btn-primary"
                     }
                     onClick={() => onDraft(group.id)}
-                    disabled={draftIssues(group).length > 0}
+                    disabled={issues.length > 0}
                   >
                     {group.postStatus === "drafted" ? (
                       <>
@@ -477,15 +470,15 @@ export function ListingCard({
                         : "btn btn-ghost"
                     }
                     onClick={() => onPost(group.id)}
-                    disabled={draftIssues(group).length > 0}
+                    disabled={issues.length > 0}
                   >
                     <Send /> Post this to eBay (goes live)
                   </button>
                 </>
               )}
-              {draftIssues(group).length > 0 && (
+              {issues.length > 0 && (
                 <p className="post-result warn">
-                  To fix first: {draftIssues(group).slice(0, 3).join(" ")}
+                  To fix first: {issues.slice(0, 3).join(" ")}
                 </p>
               )}
               {group.postStatus === "error" && group.postError && (
@@ -494,11 +487,7 @@ export function ListingCard({
                 </p>
               )}
             </div>
-          ) : (
-            <p className="post-hint">
-              Connect eBay (top of page) to post this listing.
-            </p>
-          )}
+          ) : null}
         </fieldset>
       )}
     </article>
