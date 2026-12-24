@@ -69,7 +69,7 @@ export function ListingsView(props: ListingsViewProps) {
   const [view, setView] = useState<"focus" | "table" | "cards">(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(max-width: 760px)").matches &&
-    groups.length <= 25
+    (groups.length <= 25 || !ebayConnected)
       ? "focus"
       : groups.length > 1
         ? "table"
@@ -210,7 +210,12 @@ export function ListingsView(props: ListingsViewProps) {
               : "Ready";
   const viewToolbar = (
     <div className="batch-toolbar">
-      <div className="view-switch" role="group" aria-label="View">
+      <div
+        className="view-switch"
+        role="group"
+        aria-label="View"
+        hidden={!ebayConnected}
+      >
         {(
           [
             ["focus", "One at a time"],
@@ -732,7 +737,9 @@ export function ListingsView(props: ListingsViewProps) {
       )}
       {focus && (
         <details className="more-tools">
-          <summary>More options: view and filter</summary>
+          <summary>
+            {ebayConnected ? "More options: view and filter" : "Filter"}
+          </summary>
           {viewToolbar}
         </details>
       )}

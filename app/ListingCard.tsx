@@ -22,7 +22,7 @@ import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
 const TITLE_LIMIT = 80;
 
 // eBay's pre-owned condition tiers, matching the values the model returns.
-const CONDITIONS: { value: string; label: string }[] = [
+export const CONDITIONS: { value: string; label: string }[] = [
   { value: "NEW_WITH_TAGS", label: "New with tags" },
   { value: "NEW_NO_TAGS", label: "New without tags" },
   { value: "NEW_WITH_DEFECTS", label: "New with defects" },
@@ -33,18 +33,18 @@ const CONDITIONS: { value: string; label: string }[] = [
   { value: "FOR_PARTS_OR_NOT_WORKING", label: "For parts / not working" },
 ];
 
-function formatPrice(value: ListingResult["suggested_price"]): string {
+export function formatPrice(value: ListingResult["suggested_price"]): string {
   const n = typeof value === "string" ? parseFloat(value) : value;
   if (n === undefined || Number.isNaN(n)) return "$0.00";
   return `$${n.toFixed(2)}`;
 }
 
-function priceToInput(value: ListingResult["suggested_price"]): string {
+export function priceToInput(value: ListingResult["suggested_price"]): string {
   const n = typeof value === "string" ? parseFloat(value) : value;
   return n === undefined || Number.isNaN(n) ? "" : String(n);
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;

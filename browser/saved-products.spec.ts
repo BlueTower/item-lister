@@ -219,6 +219,7 @@ test("save a listing to the product list, then find it under Saved products", as
   await expect.poll(() => seen.saved.length).toBe(2);
   expect(seen.hosted).toHaveLength(1);
 
+  await page.getByLabel("More", { exact: true }).click();
   await page.getByRole("button", { name: "Saved products" }).click();
   await expect(page.getByRole("heading", { name: "Saved products" })).toBeVisible();
   await expect(page.getByText("Canon EOS Rebel T5 #1")).toBeVisible();
@@ -259,6 +260,7 @@ test("open a saved product on another device to review and fix it", async ({
   await expect(page.getByRole("button", { name: "Update saved product" })).toBeVisible();
 
   // Removing takes two taps.
+  await page.getByLabel("More", { exact: true }).click();
   await page.getByRole("button", { name: "Saved products" }).click();
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Tap again to remove" }).click();

@@ -1842,3 +1842,262 @@ svg.lucide {
   vertical-align: -0.2em;
   flex-shrink: 0;
 }
+
+/* ── Listings on desktop: list with the editor beside it ── */
+.split-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 1.25rem;
+}
+.split-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+}
+.split-total {
+  margin-right: auto;
+  font-size: 1.2rem;
+  color: var(--color-ink-soft);
+}
+.split-head .btn {
+  min-height: 44px;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  border-radius: 10px;
+}
+.split-menu {
+  position: relative;
+}
+.split-menu summary {
+  list-style: none;
+}
+.split-menu summary::-webkit-details-marker {
+  display: none;
+}
+.split-menu > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  display: grid;
+  min-width: 230px;
+  padding: 0.35rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+}
+.split-menu > div button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 42px;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.split-menu > div button:hover:not(:disabled) {
+  background: var(--color-surface-sunk);
+}
+.split-menu > div button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.split-menu > div button.danger,
+.split .err {
+  color: var(--color-danger);
+}
+.split-queue {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(240px, 350px) minmax(0, 1fr);
+  align-items: start;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+}
+.split nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
+}
+.split nav > button {
+  display: flex;
+  gap: 0.85rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+.split nav > button:first-child {
+  border-top-left-radius: 15px;
+}
+.split nav > button:hover {
+  background: var(--color-surface-sunk);
+}
+.split nav > button[aria-current] {
+  background: var(--color-accent-soft);
+}
+.split nav > button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.split nav img,
+.split-noimg {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--color-surface-sunk);
+}
+.split-item {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.split-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+.split-item small {
+  color: var(--color-ink-soft);
+}
+.split-item .need {
+  font-weight: 600;
+  color: var(--color-warn);
+}
+.split-editor {
+  min-width: 0;
+  min-height: 60vh;
+  padding: 1.5rem;
+  border-left: 1px solid var(--color-border);
+}
+.split-editor > fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.split-photos {
+  display: flex;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  overflow-x: auto;
+}
+.split-photos img {
+  width: 128px;
+  height: 128px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.split-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+.split-row.three {
+  grid-template-columns: 1fr 1fr 0.6fr;
+}
+.split-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--color-ink-soft);
+}
+.split-field > :is(input, select, textarea),
+.split-price input {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--color-ink);
+}
+.split-field .count {
+  float: right;
+}
+.split-price {
+  position: relative;
+}
+.split-price span {
+  position: absolute;
+  left: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1rem;
+}
+.split-price input {
+  padding: 0.6rem 0.7rem 0.6rem 1.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.split-price input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.split-editor [aria-invalid="true"] {
+  border-color: var(--color-warn);
+}
+.split-save,
+.split-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.split-save .btn {
+  padding: 0.5rem 0.9rem;
+}
+.split-more summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: max-content;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.split-more[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.split-more-body {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.spinner.dark {
+  border-color: var(--color-border);
+  border-top-color: var(--color-accent-deep);
+}
