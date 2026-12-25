@@ -38,6 +38,19 @@ it("writes eBay's draft template layout with one Draft row per item", () => {
   expect(lines.slice(0, 4).every((l) => l.startsWith("#INFO") || l.startsWith('"#INFO'))).toBe(true);
   expect(lines[4].split(",")[0]).toBe(EBAY_DRAFT_HEADER[0]);
   expect(lines[4].split(",").length).toBe(EBAY_DRAFT_HEADER.length);
+  // The exact columns of the template eBay hands out.
+  expect(lines[4].split(",").slice(1, 11)).toEqual([
+    "Custom label (SKU)",
+    "Category ID",
+    "Title",
+    "UPC",
+    "Price",
+    "Quantity",
+    "Item photo URL",
+    "Condition ID",
+    "Description",
+    "Format",
+  ]);
   const row = lines[5];
   expect(row.startsWith("Draft,K75-A,88433,")).toBe(true);
   expect(row).toContain('"Vintage ""Pyrex"" Bowl, 2.5 qt"');
@@ -140,4 +153,19 @@ it("needs no eBay category or policies when the item goes out by CSV", () => {
   };
   expect(draftIssues(g, true)).toEqual([]);
   expect(draftIssues(g).length).toBeGreaterThan(0);
+});
+
+it("does not call an item new in the description when its condition is not new", () => {
+  const notes = "Brand new and unused. Small crease on the back cover.";
+  const used = descriptionHtml(
+    book({ condition: "NEW_NO_TAGS", condition_notes: notes }),
+  );
+  expect(used).not.toMatch(/brand new/i);
+  expect(used).toContain("Condition: Small crease on the back cover.");
+  expect(
+    descriptionHtml(book({ condition: "NEW_WITH_TAGS", condition_notes: notes })),
+  ).toContain("Brand new and unused.");
+  expect(
+    descriptionHtml(book({ condition_notes: "Like new, light shelf wear." })),
+  ).toContain("Like new, light shelf wear.");
 });
