@@ -1,7 +1,9 @@
 import type { ItemGroup } from "./types";
 import { shippingSchema, skuSchema } from "./validation";
 import { validateAspects } from "./ebay/draft";
-export function draftIssues(g: ItemGroup): string[] {
+// csv: the item goes to eBay in the draft CSV, so nothing that needs the eBay
+// API (category schema, policies) counts as an issue.
+export function draftIssues(g: ItemGroup, csv = false): string[] {
   const l = g.listing;
   if (!l) return ["Generate a draft first."];
   const issues: string[] = [];
@@ -14,6 +16,10 @@ export function draftIssues(g: ItemGroup): string[] {
     Number(l.suggested_price) <= 0
   )
     issues.push("Enter a positive price.");
+  if (csv) {
+    if (!g.photoIds.length) issues.push("Add a photo.");
+    return issues;
+  }
   if (
     !g.preparation ||
     g.preparation.categoryId !== l.category_id ||

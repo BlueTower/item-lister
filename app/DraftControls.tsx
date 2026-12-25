@@ -8,12 +8,26 @@ import { loadAccountOptions } from "@/lib/account-options-client";
 import { apiPost } from "@/lib/api-client";
 import { draftIssues } from "@/lib/client-review";
 import { isStandardSizeAspect } from "@/lib/ebay/aspects";
+import {
+  CATEGORY_MAP,
+  categoryLabel,
+  expectedSpecifics,
+  isClothing,
+  shippingMethod,
+  staticCategory,
+} from "@/lib/categories";
 interface Props {
   group: ItemGroup;
+  ebayConnected: boolean;
   photoById: (id: string) => Photo | undefined;
   onGroupEdit: (id: string, patch: Partial<ItemGroup>) => void;
 }
-export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
+export function DraftControls({
+  group: g,
+  ebayConnected,
+  photoById,
+  onGroupEdit,
+}: Props) {
   const [busy, setBusy] = useState(false);
   const [options, setOptions] = useState<AccountOptions>();
   const [error, setError] = useState("");
@@ -21,11 +35,11 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
   latest.current = g;
   const defaultsRequested = useRef(false);
   useEffect(() => {
-    if (g.listing && !defaultsRequested.current) {
+    if (ebayConnected && g.listing && !defaultsRequested.current) {
       defaultsRequested.current = true;
       void loadOptions();
     }
-  }, [Boolean(g.listing)]);
+  }, [Boolean(g.listing), ebayConnected]);
   if (!g.listing) return null;
   const l = g.listing;
   const edit = (patch: Partial<typeof l>) => {
@@ -69,6 +83,7 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
       ...(g.preparation?.aspects ?? [])
         .filter((a) => a.required || a.usage === "RECOMMENDED")
         .map((a) => a.name),
+      ...expectedSpecifics(l.category),
       ...Object.keys(specifics),
     ]),
   ].sort((a, b) => rank[missingLevel(a)] - rank[missingLevel(b)]);
@@ -151,37 +166,67 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
       className="draft-controls"
     >
       <legend>Review eBay details</legend>
-      <label>
-        Clothing department
-        <select
-          aria-label="Clothing department"
-          value={
-            l.category?.startsWith("womens_")
-              ? "Women"
-              : l.category?.startsWith("mens_")
-                ? "Men"
-                : ""
-          }
-          onChange={(e) => {
-            const family = (l.category || "clothing").replace(
-              /^(womens|mens)_/,
-              "",
-            );
-            edit({
-              category: e.target.value
-                ? (e.target.value === "Women" ? "womens_" : "mens_") + family
-                : "accessory",
-              category_id: "",
-              ebay_condition: "",
-              item_specifics: { ...specifics, Department: e.target.value },
-            });
-          }}
-        >
-          <option value="">Not established / other</option>
-          <option>Women</option>
-          <option>Men</option>
-        </select>
-      </label>
+      {!ebayConnected && (
+        <label>
+          Category
+          <select
+            aria-label="Category"
+            value={l.category ?? "other"}
+            onChange={(e) => {
+              // The department follows from the category in the CSV.
+              const { Department, ...rest } = specifics;
+              edit({
+                category: e.target.value,
+                category_id: "",
+                ebay_condition: "",
+                ...(Department === undefined ? {} : { item_specifics: rest }),
+              });
+            }}
+          >
+            {l.category && !(l.category in CATEGORY_MAP) && (
+              <option value={l.category}>{categoryLabel(l.category)}</option>
+            )}
+            {Object.keys(CATEGORY_MAP).map((key) => (
+              <option key={key} value={key}>
+                {categoryLabel(key)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {ebayConnected && isClothing(l.category) && (
+        <label>
+          Clothing department
+          <select
+            aria-label="Clothing department"
+            value={
+              l.category?.startsWith("womens_")
+                ? "Women"
+                : l.category?.startsWith("mens_")
+                  ? "Men"
+                  : ""
+            }
+            onChange={(e) => {
+              const family = (l.category || "clothing").replace(
+                /^(womens|mens)_/,
+                "",
+              );
+              edit({
+                category: e.target.value
+                  ? (e.target.value === "Women" ? "womens_" : "mens_") + family
+                  : "accessory",
+                category_id: "",
+                ebay_condition: "",
+                item_specifics: { ...specifics, Department: e.target.value },
+              });
+            }}
+          >
+            <option value="">Not established / other</option>
+            <option>Women</option>
+            <option>Men</option>
+          </select>
+        </label>
+      )}
       {!!g.preparation?.suggestions?.length && (
         <label>
           Suggested category
@@ -204,19 +249,30 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
         <input
           aria-label="Category ID"
           value={l.category_id ?? ""}
+          placeholder={
+            ebayConnected
+              ? undefined
+              : staticCategory({ ...l, category_id: "" })
+          }
           onChange={(e) =>
             edit({ category_id: e.target.value, ebay_condition: "" })
           }
         />
       </label>
-      <button type="button" onClick={prepare}>
-        {busy ? "Working…" : "Prepare category and specifics"}
-      </button>
-      {g.preparation && <p>{g.preparation.categoryName}</p>}
-      {(error || g.preparationError) && (
+      {ebayConnected ? (
+        <button type="button" onClick={prepare}>
+          {busy ? "Working…" : "Prepare category and specifics"}
+        </button>
+      ) : (
+        shippingMethod(l.category) && (
+          <p>Shipping: {shippingMethod(l.category)}</p>
+        )
+      )}
+      {ebayConnected && g.preparation && <p>{g.preparation.categoryName}</p>}
+      {ebayConnected && (error || g.preparationError) && (
         <p role="alert">{error || g.preparationError}</p>
       )}
-      {g.preparation && (
+      {ebayConnected && g.preparation && (
         <label>
           eBay condition{" "}
           <select
@@ -253,9 +309,7 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
         />
       </label>
       <details open>
-        <summary>
-          Editable item specifics — AI estimates are marked; check them before posting
-        </summary>
+        <summary>Item specifics</summary>
         {(missingRequired.length > 0 || missingRecommended.length > 0) && (
           <p className="specifics-missing-summary">
             {missingRequired.length > 0 && (
@@ -329,7 +383,7 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
                   placeholder={
                     meta?.cardinality === "MULTI"
                       ? "Separate multiple values with |"
-                      : "Unknown — leave empty"
+                      : undefined
                   }
                   onChange={(e) =>
                     edit({
@@ -353,11 +407,7 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
         </button>
       </details>
       <details>
-        <summary>Photos and analysis evidence ({g.photoIds.length})</summary>
-        <p>
-          All item photos publish. Choose which photos the AI reads; include
-          labels and defects. Originals are saved on this device.
-        </p>
+        <summary>Photos ({g.photoIds.length})</summary>
         {g.photoIds.map((id, i) => {
           const p = photoById(id);
           return p ? (
@@ -398,110 +448,102 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
           ) : null;
         })}
       </details>
-      <details open>
-        <summary>Shipping and returns</summary>
-        <p className="note">
-          USPS Ground Advantage · flat buyer charge · 2 business days handling.
-          Usually $7.95 for tees, shirts, blouses, lightweight pants, sandals
-          and light shoes without boxes; $9.95 for heavier shoes, sweaters,
-          jackets and jeans. Select the existing eBay policy you want for this
-          item.
-        </p>
-        <p className="note">
-          Your usual $7.95 shipping, Managed Payments, returns-accepted policy
-          and shipping origin are selected automatically when available. Change
-          any selection for this item.
-        </p>
-        {options && options.returns.length === 0 && (
-          <p className="note-error">
-            No returns-accepted policy was found. Check your eBay return policy,
-            then reload policies here.
-          </p>
-        )}
-        <button type="button" onClick={() => void loadOptions(true)}>
-          Load my eBay policies and locations
-        </button>
-        {(
-          [
-            ["fulfillment", "fulfillmentPolicyId", "Shipping policy"],
-            ["payment", "paymentPolicyId", "Payment policy"],
-            ["returns", "returnPolicyId", "Return policy"],
-            ["locations", "locationKey", "Shipping origin"],
-          ] as const
-        ).map(([kind, key, label]) => (
-          <label key={key}>
-            {label}
-            <select
-              aria-label={label}
-              value={g.shipping?.[key] ?? ""}
-              onChange={(e) =>
-                onGroupEdit(g.id, {
-                  shipping: { ...g.shipping, [key]: e.target.value },
-                })
-              }
-            >
-              <option value="">Select…</option>
-              {!options && g.shipping?.[key] && (
-                <option value={g.shipping[key]}>
-                  {g.shipping[key]} (saved)
-                </option>
-              )}
-              {options?.[kind].map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-        <details>
-          <summary>Package weight and dimensions (optional)</summary>
-          <p className="note">
-            Leave blank for your flat-fee shipping. No package measurements will
-            be sent unless you enter them.
-          </p>
+      {ebayConnected && (
+        <details open>
+          <summary>Shipping and returns</summary>
+          {options && options.returns.length === 0 && (
+            <p className="note-error">
+              No returns-accepted policy was found. Check your eBay return
+              policy, then reload policies here.
+            </p>
+          )}
+          <button type="button" onClick={() => void loadOptions(true)}>
+            Load my eBay policies and locations
+          </button>
           {(
             [
-              ["weightOz", "Packed weight (oz)"],
-              ["lengthIn", "Length (in)"],
-              ["widthIn", "Width (in)"],
-              ["heightIn", "Height (in)"],
+              ["fulfillment", "fulfillmentPolicyId", "Shipping policy"],
+              ["payment", "paymentPolicyId", "Payment policy"],
+              ["returns", "returnPolicyId", "Return policy"],
+              ["locations", "locationKey", "Shipping origin"],
             ] as const
-          ).map(([key, label]) => (
+          ).map(([kind, key, label]) => (
             <label key={key}>
               {label}
-              <input
+              <select
                 aria-label={label}
-                type="number"
-                min="0.01"
-                step="0.01"
                 value={g.shipping?.[key] ?? ""}
                 onChange={(e) =>
                   onGroupEdit(g.id, {
-                    shipping: {
-                      ...g.shipping,
-                      [key]:
-                        e.target.value === ""
-                          ? undefined
-                          : Number(e.target.value),
-                    },
+                    shipping: { ...g.shipping, [key]: e.target.value },
                   })
                 }
-              />
+              >
+                <option value="">Select…</option>
+                {!options && g.shipping?.[key] && (
+                  <option value={g.shipping[key]}>
+                    {g.shipping[key]} (saved)
+                  </option>
+                )}
+                {options?.[kind].map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
             </label>
           ))}
+          <details>
+            <summary>Package weight and dimensions (optional)</summary>
+            <p className="note">
+              Leave blank for your flat-fee shipping. No package measurements
+              will be sent unless you enter them.
+            </p>
+            {(
+              [
+                ["weightOz", "Packed weight (oz)"],
+                ["lengthIn", "Length (in)"],
+                ["widthIn", "Width (in)"],
+                ["heightIn", "Height (in)"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  aria-label={label}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={g.shipping?.[key] ?? ""}
+                  onChange={(e) =>
+                    onGroupEdit(g.id, {
+                      shipping: {
+                        ...g.shipping,
+                        [key]:
+                          e.target.value === ""
+                            ? undefined
+                            : Number(e.target.value),
+                      },
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </details>
+          {!options?.locations.length && options && (
+            <p>
+              Create an inventory location with your real address in eBay before
+              publishing.
+            </p>
+          )}
         </details>
-        {!options?.locations.length && options && (
-          <p>
-            Create an inventory location with your real address in eBay before
-            publishing.
-          </p>
-        )}
-      </details>
-      <button type="button" onClick={research}>
-        Refresh comparable asking prices
-      </button>
-      {g.compsStatus && g.compsStatus !== "ready" && (
+      )}
+      {ebayConnected && (
+        <button type="button" onClick={research}>
+          Refresh comparable asking prices
+        </button>
+      )}
+      {ebayConnected && g.compsStatus && g.compsStatus !== "ready" && (
         <p>
           Market research: {g.compsStatus}. The AI price is an unverified
           estimate.
@@ -540,9 +582,9 @@ export function DraftControls({ group: g, photoById, onGroupEdit }: Props) {
           (recorded calls; bulk sorting separate).
         </p>
       )}
-      {draftIssues(g).length > 0 && (
+      {draftIssues(g, !ebayConnected).length > 0 && (
         <ul aria-label="Review issues">
-          {draftIssues(g).map((i) => (
+          {draftIssues(g, !ebayConnected).map((i) => (
             <li key={i}>{i}</li>
           ))}
         </ul>

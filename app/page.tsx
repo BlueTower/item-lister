@@ -48,6 +48,7 @@ import { MAX_ITEM_PHOTOS, trayPhotoIds } from "@/lib/capture";
 import { fetchSoldResearch } from "@/lib/sold-client";
 import { shouldAutoApply } from "@/lib/sold-pricing";
 import { loadAccountOptions } from "@/lib/account-options-client";
+import { shippingMethod } from "@/lib/categories";
 import { fetchEbayStatus } from "@/lib/ebay-status-client";
 import {
   applyShippingDefaults,
@@ -61,6 +62,8 @@ import { ReviewBoard } from "./ReviewBoard";
 import { CloudBatch } from "./CloudBatch";
 import { ListingsView } from "./ListingsView";
 import { SavedProducts } from "./SavedProducts";
+import { SplitListings } from "./SplitListings";
+import { useWideScreen } from "@/lib/use-wide-screen";
 import {
   groupFromSavedProduct,
   toSavedProduct,
@@ -685,8 +688,19 @@ export default function Home() {
         // aspect schema — so start it in parallel with /api/ebay/prepare.
         const soldDone = fetchSoldResearch(data.listing, group.sellerNotes);
         // Resolve final category/schema before review, never during publication.
+        // Both eBay lookups need an API connection; without one the item goes
+        // out in the draft CSV and is ready as soon as it is written.
         let researchListing = data.listing;
-        try {
+        const useEbayApi = (await fetchEbayStatus()).connected;
+        if (!useEbayApi)
+          setGroups((prev) =>
+            prev.map((g) =>
+              g.id === groupId
+                ? { ...g, status: "done", compsStatus: undefined }
+                : g,
+            ),
+          );
+        else try {
           const pr = await apiPost("/api/ebay/prepare", {
             listing: data.listing,
             images: imgs,
@@ -725,6 +739,7 @@ export default function Home() {
         // Market price check — advisory and best-effort, so it runs in the
         // background and silently stays hidden if it can't answer.
         const compsDone = (async () => {
+          if (!useEbayApi) return;
           try {
             const res = await apiPost("/api/ebay/comps", {
               listing: researchListing,
@@ -1280,10 +1295,22 @@ export default function Home() {
         throw new Error(d.error || "Could not build the file.");
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
       downloadFile(`ebay-drafts-${stamp}.csv`, d.csv, "text/csv");
+      // eBay's draft upload has no shipping column, so name what to set there.
+      const mediaMail = items
+        .filter(
+          (i) =>
+            shippingMethod(i.listing.category) &&
+            !d.skipped?.includes(i.sku),
+        )
+        .map((i) => i.sku);
       const count = items.length - (d.skipped?.length ?? 0);
       setCsvExport({
         busy: false,
-        message: `Downloaded ${count} draft${count === 1 ? "" : "s"}. On eBay: Seller Hub > Reports > Uploads > Upload template, pick this file, then review each one in Drafts.${
+        message: `Downloaded ${count} draft${count === 1 ? "" : "s"}. Upload at Seller Hub > Reports > Uploads.${
+          mediaMail.length
+            ? ` Set USPS Media Mail on: ${mediaMail.join(", ")}.`
+            : ""
+        }${
           d.skipped?.length ? ` Skipped: ${d.skipped.join(", ")}.` : ""
         }`,
       });
@@ -1296,6 +1323,8 @@ export default function Home() {
   // Keeps a copy of one item on the server (Vercel Blob, behind the access
   // code) so it can be opened again later from any device to review and fix.
   const [showSaved, setShowSaved] = useState(false);
+  const [openItemId, setOpenItemId] = useState<string | null>(null);
+  const wide = useWideScreen();
   const uploadKeptPhotos = async (group: ItemGroup): Promise<string[]> => {
     const ids = group.photoIds;
     if (
@@ -1377,6 +1406,7 @@ export default function Home() {
   };
   // Brings a saved product back into this device's workspace for editing.
   const openSavedProduct = async (product: SavedProduct) => {
+    setOpenItemId(product.id);
     if (groupsRef.current.some((g) => g.id === product.id)) {
       setShowSaved(false);
       setStep("listings");
@@ -1438,10 +1468,13 @@ export default function Home() {
     captureQueueRef.current?.enqueue(id);
   };
 
-  // On the capture screen the routine "Saving…/Saved" status is kept for
+  // Desktop without an eBay connection gets the list with an editor beside it.
+  // With one, the batch table and its eBay bulk actions are shown instead.
+  const split = step === "listings" && wide && !ebayConnected;
+  // On the capture and split screens the routine "Saving…/Saved" status is kept for
   // screen readers only; a save problem still shows.
   const saveTrouble = /unavailable|Could not save/.test(saveStatus);
-  const quietStatus = step === "capture" && !saveTrouble;
+  const quietStatus = (step === "capture" || split) && !saveTrouble;
   const saveBar = (
     <div className="save-bar">
       <p
@@ -1461,7 +1494,7 @@ export default function Home() {
       >
         {saveStatus}
       </p>
-      {hasWork && (
+      {hasWork && !split && (
         <button
           type="button"
           className="btn btn-ghost danger"
@@ -1491,6 +1524,22 @@ export default function Home() {
     </>
   );
 
+  const editItem = (id: string, patch: Partial<ItemGroup>) => {
+    const current = groupsRef.current.find((g) => g.id === id);
+    if (
+      current &&
+      !inFlight.current.has(id) &&
+      current.postStatus !== "posted"
+    )
+      editGroup(id, patch);
+  };
+  const resumeQueue = () =>
+    queue?.kind === "post" ? void postAll(queueIds.current) : void writeAll();
+  const pauseQueue = () => {
+    queuePause.current = true;
+    setQueue((q) => q && { ...q, paused: true });
+  };
+
   if (!restored) return <main className="wrap">Restoring saved work…</main>;
   if (readOnly)
     return (
@@ -1503,9 +1552,9 @@ export default function Home() {
     <main className={step === "listings" ? "wrap wrap-wide" : "wrap"}>
       {/* The capture screen opens straight on the camera; the save status,
           batch reset and account controls sit below it instead. */}
-      {step !== "capture" && pageChrome}
+      {split ? saveBar : step !== "capture" && pageChrome}
 
-      {(step === "capture" || step === "listings" || showSaved) && (
+      {(step === "capture" || (step === "listings" && !split) || showSaved) && (
         <p className="capture-switch">
           <button
             type="button"
@@ -1768,7 +1817,7 @@ export default function Home() {
         />
       )}
 
-      {!showSaved && step === "listings" && (
+      {!showSaved && step === "listings" && !split && (
         <p className="capture-switch">
           <button
             type="button"
@@ -1779,21 +1828,37 @@ export default function Home() {
           </button>
         </p>
       )}
-      {!showSaved && step === "listings" && (
+      {!showSaved && split && (
+        <SplitListings
+          groups={usableGroups}
+          photoById={photoById}
+          openId={openItemId}
+          onOpen={setOpenItemId}
+          onEdit={editListing}
+          onGroupEdit={editItem}
+          onRenameSku={renameSku}
+          onRetry={writeGroup}
+          onWriteAll={writeAll}
+          onResume={resumeQueue}
+          onPause={pauseQueue}
+          queue={queue}
+          onSaveProduct={(id) => void saveToProductList(id)}
+          onExportCsv={() => void exportEbayDraftCsv()}
+          csvExport={csvExport}
+          onAddItem={() => setStep("capture")}
+          onSavedProducts={() => setShowSaved(true)}
+          onSortPhotos={() => setStep("review")}
+          onNewBatch={startNewBatch}
+          busy={busy}
+        />
+      )}
+      {!showSaved && step === "listings" && !split && (
         <ListingsView
           groups={usableGroups}
           photoById={photoById}
           ebayConnected={ebayConnected}
           onEdit={editListing}
-          onGroupEdit={(id, patch) => {
-            const current = groupsRef.current.find((g) => g.id === id);
-            if (
-              current &&
-              !inFlight.current.has(id) &&
-              current.postStatus !== "posted"
-            )
-              editGroup(id, patch);
-          }}
+          onGroupEdit={editItem}
           onRenameSku={renameSku}
           onRetry={writeGroup}
           onPost={(id) => void postGroup(id, "publish")}
@@ -1801,16 +1866,9 @@ export default function Home() {
           onPostAll={postAll}
           onDraftAll={draftAll}
           onWriteAll={writeAll}
-          onResume={() =>
-            queue?.kind === "post"
-              ? void postAll(queueIds.current)
-              : void writeAll()
-          }
+          onResume={resumeQueue}
           queue={queue}
-          onPause={() => {
-            queuePause.current = true;
-            setQueue((q) => q && { ...q, paused: true });
-          }}
+          onPause={pauseQueue}
           onBack={() => setStep("review")}
           onExportEbayCsv={() => void exportEbayDraftCsv()}
           onSaveProduct={(id) => void saveToProductList(id)}

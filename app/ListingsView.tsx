@@ -69,7 +69,7 @@ export function ListingsView(props: ListingsViewProps) {
   const [view, setView] = useState<"focus" | "table" | "cards">(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(max-width: 760px)").matches &&
-    groups.length <= 25
+    (groups.length <= 25 || !ebayConnected)
       ? "focus"
       : groups.length > 1
         ? "table"
@@ -126,7 +126,7 @@ export function ListingsView(props: ListingsViewProps) {
     }
   }, [groups, options]);
   const issues = (g: ItemGroup) => {
-    const result = draftIssues(g);
+    const result = draftIssues(g, !ebayConnected);
     if (groups.some((other) => other.id !== g.id && other.sku === g.sku))
       result.push("Another item has this SKU.");
     return result;
@@ -210,7 +210,12 @@ export function ListingsView(props: ListingsViewProps) {
               : "Ready";
   const viewToolbar = (
     <div className="batch-toolbar">
-      <div className="view-switch" role="group" aria-label="View">
+      <div
+        className="view-switch"
+        role="group"
+        aria-label="View"
+        hidden={!ebayConnected}
+      >
         {(
           [
             ["focus", "One at a time"],
@@ -256,10 +261,12 @@ export function ListingsView(props: ListingsViewProps) {
     <section className="panel" aria-labelledby="listings-heading">
       <div className="result-head">
         <h3 id="listings-heading">Your listings</h3>
-        <span className="badge">
-          {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
-          {drafted} saved as eBay drafts · {posted} posted
-        </span>
+        {ebayConnected && (
+          <span className="badge">
+            {done}/{groups.length} drafts written · {ready.length} ready ·{" "}
+            {drafted} saved as eBay drafts · {posted} posted
+          </span>
+        )}
       </div>
       {!focus && viewToolbar}
       {queue && (
@@ -732,7 +739,9 @@ export function ListingsView(props: ListingsViewProps) {
       )}
       {focus && (
         <details className="more-tools">
-          <summary>More options: view and filter</summary>
+          <summary>
+            {ebayConnected ? "More options: view and filter" : "Filter"}
+          </summary>
           {viewToolbar}
         </details>
       )}
@@ -818,11 +827,13 @@ export function ListingsView(props: ListingsViewProps) {
           {csvExport.message}
         </p>
       )}
-      <p className="footnote">
-        Ready means required fields are filled. Review accuracy before posting.
-        Your usual defaults are applied automatically; change them for
-        exceptions.
-      </p>
+      {ebayConnected && (
+        <p className="footnote">
+          Ready means required fields are filled. Review accuracy before
+          posting. Your usual defaults are applied automatically; change them
+          for exceptions.
+        </p>
+      )}
     </section>
   );
 }
