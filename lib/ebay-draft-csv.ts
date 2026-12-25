@@ -1,4 +1,5 @@
 import { conditionGrade, isClothing, isGradedMedia } from "@/lib/categories";
+import { notedNewness } from "@/lib/seller-condition";
 import type { ListingResult } from "@/lib/types";
 
 // eBay Seller Hub "draft listings" bulk-upload file (Seller Hub > Reports >
@@ -16,7 +17,9 @@ export const EBAY_DRAFT_HEADER = [
   "Category ID",
   "Title",
   "UPC",
-  "Start price",
+  // Not "Start price": eBay's help page says that, but the template eBay hands
+  // out says "Price", and an unknown header leaves the draft with no price.
+  "Price",
   "Quantity",
   "Item photo URL",
   "Condition ID",
@@ -102,10 +105,25 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// The condition notes without sentences that call a used item new, so the
+// description never contradicts the condition on the draft.
+const NEW_CONDITION_IDS = new Set(["1000", "1500", "1750"]);
+function conditionNotesFor(listing: ListingResult): string {
+  const notes = (listing.condition_notes || "").trim();
+  if (NEW_CONDITION_IDS.has(conditionIdFor(listing))) return notes;
+  return notes
+    .split(/(?<=[.!?])\s+/)
+    .filter(
+      (s) =>
+        !notedNewness(s) && !/\b(unused|never (used|read|worn))\b/i.test(s),
+    )
+    .join(" ");
+}
+
 // eBay renders the description as HTML, so keep the paragraph breaks.
 export function descriptionHtml(listing: ListingResult): string {
   const parts = [listing.description || ""];
-  const notes = (listing.condition_notes || "").trim();
+  const notes = conditionNotesFor(listing);
   if (notes && !(listing.description || "").includes(notes))
     parts.push(`Condition: ${notes}`);
   return parts
